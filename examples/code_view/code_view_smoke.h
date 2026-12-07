@@ -332,12 +332,13 @@ static int code_view_smoke(code_view_context *view)
         /* The command list sorts the selected lines and saves all the edits in a single undo. */
         for (index = 0; index < 3; ++index)
         {
+            const int action = index == 2 ? CODE_REVERSE_LINES
+                               : index    ? CODE_SORT_LINES_DESCENDING
+                                          : CODE_SORT_LINES_ASCENDING;
+
             if (tkui_set_text_utf8(editor, "b\r\na\nz") != TKUI_OK ||
                 tkui_code_editor_command(editor, TKUI_CODE_SELECT_ALL, 0) != TKUI_OK ||
-                tkui_combo_box_set_current_index(view->controls[CODE_ACTION],
-                                                 index == 2 ? CODE_REVERSE_LINES
-                                                 : index ? CODE_SORT_LINES_DESCENDING
-                                                         : CODE_SORT_LINES_ASCENDING) != TKUI_OK ||
+                tkui_combo_box_set_current_index(view->controls[CODE_ACTION], action) != TKUI_OK ||
                 !code_view_smoke_event(view, CODE_EXECUTE, TKUI_CLICK) ||
                 !code_view_smoke_text(view,
                                       index == 2 ? "z\r\na\nb"

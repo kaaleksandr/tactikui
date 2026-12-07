@@ -709,11 +709,16 @@ tkui_sdl_status tkui_sdl_app_splitter_draw(tkui_raster_surface *surface,
         fill = tkui_core_color_mix(fill,
                                    tkui_core_color_mix(background, theme->accent, 36),
                                    (unsigned)tkui_motion_sample(&node->state.press_motion, now));
+
+        foreground = tkui_core_contrast_color(
+            theme, app->state.high_contrast, theme->control_border, fill, 3.0);
     }
-    foreground = enabled                    ? tkui_core_contrast_color(
-                                                  theme, app->state.high_contrast, theme->control_border, fill, 3.0)
-                 : app->state.high_contrast ? theme->muted
-                                            : tkui_core_color_mix(background, theme->muted, 144);
+    else
+    {
+        foreground = app->state.high_contrast ? theme->muted
+                                              : tkui_core_color_mix(background, theme->muted, 144);
+    }
+
     if (mask & TKUI_STYLE_BORDER)
     {
         foreground = node->state.style.border;
