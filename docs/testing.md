@@ -29,6 +29,10 @@ python build/runtime-x86/test-windows-runtime.py --architecture x86 --bundle-dir
 
 The GUI runners start disposable display servers. On X11 they use Xvfb, xauth, xprop and Openbox. The Wayland runner also starts Weston and uses the separately built libdecor runtime. The workflow provides the package list and sanitizer configurations. [Linux CI](../.github/workflows/linux.yml) · [Wayland runtime](../third_party/libdecor/README.md)
 
+Calendar and picker integration tests request `en-US` explicitly. On Debian, install the `locales`
+package and run `sudo localedef -i en_US -f UTF-8 en_US.UTF-8` before running the suite. The tests can
+use this locale with any active system locale.
+
 ```sh
 cmake -S . -B build/sdl -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/sdl --parallel 4

@@ -86,7 +86,7 @@ jobs:
               run: |
                   apt-get update
                   apt-get install --no-install-recommends -y \
-                      ca-certificates git build-essential cmake ninja-build pkg-config rustup \
+                      ca-certificates git build-essential cmake ninja-build pkg-config rustup locales \
                       libsdl3-dev libfreetype-dev libharfbuzz-dev libfribidi-dev \
                       libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev \
                       libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
@@ -95,6 +95,9 @@ jobs:
                       libgtk-3-dev libdbus-1-dev gperf \
                       libx11-dev libxcb1-dev libx11-xcb1 python3 xvfb xauth openbox x11-utils weston \
                       dbus-daemon dbus-bin at-spi2-core fcitx5 fcitx5-pinyin fonts-noto-cjk xdotool sway
+
+            - name: Generate the en_US.UTF-8 locale for calendar and picker tests
+              run: localedef -i en_US -f UTF-8 en_US.UTF-8
 
             - name: Check out source
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
