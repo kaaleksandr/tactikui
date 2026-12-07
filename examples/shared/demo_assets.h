@@ -1,0 +1,28 @@
+/** @file demo_assets.h @brief Embedded BMP and GIF samples shared by the galleries and examples. */
+#ifndef TACTIK_DEMO_ASSETS_H
+#define TACTIK_DEMO_ASSETS_H
+#include <stddef.h>
+
+/* Manual build without CMake looks for external samples relative to the working directory. */
+#ifndef TACTIK_DEMO_ASSET_DIRECTORY
+#define TACTIK_DEMO_ASSET_DIRECTORY "examples/shared"
+#endif
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/** @brief Source picture_sample.bmp; fixed bytes of the program lifetime. */
+extern const unsigned char demo_picture_bytes[];
+/** @brief The BMP size in bytes; does not include additional closing bytes. */
+extern const size_t demo_picture_size;
+/** @brief Source orbit.gif; fixed bytes of the program lifetime. */
+extern const unsigned char demo_animation_bytes[];
+/** @brief The size of the GIF in bytes; does not include additional closing bytes. */
+extern const size_t demo_animation_size;
+
+#ifdef __cplusplus
+}
+#endif
+#endif

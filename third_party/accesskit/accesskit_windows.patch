@@ -1,0 +1,125 @@
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -31,7 +31,7 @@
+ 
+ const RUNTIME_ID_SIZE: usize = 3;
+ 
+-fn runtime_id_from_node_id(id: NodeId) -> [i32; RUNTIME_ID_SIZE] {
++pub(crate) fn runtime_id_from_node_id(id: NodeId) -> [i32; RUNTIME_ID_SIZE] {
+     static_assertions::assert_eq_size!(NodeIdContent, u64);
+     let id = id.0;
+     [
+@@ -81,7 +81,7 @@
+             Role::Button | Role::DefaultButton => UIA_ButtonControlTypeId,
+             Role::Pane => UIA_PaneControlTypeId,
+             Role::RowHeader => UIA_DataItemControlTypeId,
+-            Role::ColumnHeader => UIA_DataItemControlTypeId,
++            Role::ColumnHeader => UIA_HeaderItemControlTypeId,
+             Role::RowGroup => UIA_GroupControlTypeId,
+             Role::List => UIA_ListControlTypeId,
+             Role::Table => UIA_TableControlTypeId,
+@@ -267,7 +267,8 @@
+     }
+ 
+     fn placeholder(&self) -> Option<String> {
+-        self.0.placeholder()
++        // The error message is also available in UI Automation Windows 7.
++        self.0.description().or_else(|| self.0.placeholder())
+     }
+ 
+     fn is_content_element(&self) -> bool {
+@@ -376,7 +377,8 @@
+             }
+             // https://www.w3.org/TR/wai-aria-1.1/#aria-selected
+             // SelectionItem.IsSelected is exposed when aria-select is True or False.
+-            Role::ListBoxOption
++            Role::Row
++            | Role::ListBoxOption
+             | Role::ListItem
+             | Role::MenuListOption
+             | Role::Tab
+@@ -625,6 +627,15 @@
+ 
+     fn GetPropertyValue(&self, property_id: UIA_PROPERTY_ID) -> Result<VARIANT> {
+         self.resolve_with_tree_state_and_context(|node, state, context| {
++            // Come back UIA-The first signage provider from a semantic tree.
++            if property_id == UIA_LabeledByPropertyId
++            {
++                if let Some(label) = node.labelled_by().next()
++                {
++                    let provider: IRawElementProviderSimple = self.relative(label.id()).into();
++                    return Ok(Variant::from(provider.cast::<IUnknown>()?).into());
++                }
++            }
+             let wrapper = NodeWrapper(&node);
+             let mut result = wrapper.get_property_value(property_id);
+             if result.is_empty() {
+@@ -937,10 +948,15 @@
+         },
+ 
+         fn SelectionContainer(&self) -> Result<IRawElementProviderSimple> {
+-            // TODO: implement when we work on list boxes (#23)
+-            // We return E_FAIL here because that's what Chromium does
+-            // if it can't find a container.
+-            Err(E_FAIL.into())
++            // Return the real owner of the choice from the published tree.
++            self.resolve(|node|
++            {
++                let owner = node.filtered_parent(&filter).filter(|parent|
++                {
++                    matches!(parent.role(), Role::RadioGroup | Role::Table | Role::ListBox)
++                }).ok_or_else(|| Error::from(E_FAIL))?;
++                Ok(self.relative(owner.id()).into())
++            })
+         }
+     )),
+     (Text, is_text_pattern_supported, (), (
+--- a/src/adapter.rs
++++ b/src/adapter.rs
+@@ -131,6 +131,17 @@
+ 
+     fn node_removed(&mut self, node: &Node) {
+         self.insert_text_change_if_needed(node);
++        // Remote node is recognized by runtime ID, The event is sent by a living parent.
++        if filter(node) == FilterResult::Include
++        {
++            if let Some(parent) = node.filtered_parent(&filter)
++            {
++                self.queue.push(QueuedEvent::Removed {
++                    parent: PlatformNode::new(self.context, parent.id()).into(),
++                    id: node.id(),
++                });
++            }
++        }
+     }
+ 
+     // TODO: handle other events (#20)
+@@ -389,6 +400,15 @@
+                 QueuedEvent::Simple { element, event_id } => {
+                     unsafe { UiaRaiseAutomationEvent(&element, event_id) }.unwrap();
+                 }
++                QueuedEvent::Removed { parent, id } =>
++                {
++                    let mut runtime = crate::node::runtime_id_from_node_id(id);
++                    unsafe
++                    {
++                        let _ = UiaRaiseStructureChangedEvent(&parent, StructureChangeType_ChildRemoved,
++                                                              runtime.as_mut_ptr(), runtime.len() as i32);
++                    }
++                }
+                 QueuedEvent::PropertyChanged {
+                     element,
+                     property_id,
+--- a/src/util.rs
++++ b/src/util.rs
+@@ -146,6 +146,10 @@
+ }
+ 
+ pub(crate) enum QueuedEvent {
++    Removed {
++        parent: IRawElementProviderSimple,
++        id: accesskit::NodeId,
++    },
+     Simple {
+         element: IRawElementProviderSimple,
+         event_id: UIA_EVENT_ID,

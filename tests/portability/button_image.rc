@@ -1,0 +1,5 @@
+/** @file button_image.rc @brief PE fixtures SDL buttons: ID and named user type. */
+#include "../picture.rc"
+
+/* The full PNG remains the borrowed EXE resource until the module is unloaded. */
+BUTTON_NAMED TACTIK_IMAGE "images/quadrants.png"

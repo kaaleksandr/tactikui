@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Source without both system circuits; parent circuits do not connect. -->
+<schemalist>
+    <schema id="org.tactik.test.absent" path="/org/tactik/test/absent/">
+        <key name="unrelated" type="b"><default>false</default></key>
+    </schema>
+</schemalist>

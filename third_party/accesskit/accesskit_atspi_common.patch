@@ -1,0 +1,72 @@
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -387,6 +387,10 @@
+         if self.supports_text() {
+             interfaces.insert(Interface::Text);
+         }
++        if self.0.is_text_input() && !self.0.is_read_only_or_disabled()
++        {
++            interfaces.insert(Interface::EditableText);
++        }
+         if self.supports_value() {
+             interfaces.insert(Interface::Value);
+         }
+@@ -686,6 +690,12 @@
+             let wrapper = NodeWrapper(&node);
+             Ok(wrapper.description().unwrap_or_default())
+         })
++    }
++
++    /// Returns stables ID Node signatures or remote target error.
++    pub fn label_ids(&self) -> Result<Vec<NodeId>>
++    {
++        self.resolve(|node| Ok(node.labelled_by().map(|label| label.id()).collect()))
+     }
+ 
+     pub fn relative(&self, id: NodeId) -> Self {
+@@ -1253,6 +1263,16 @@
+         })
+     }
+ 
++    /// Sends the full line to UI-stream, where the field is rechecked before recording.
++    pub fn set_text_contents(&self, value: &str) -> Result<()>
++    {
++        self.do_action_internal(|_, _| ActionRequest {
++            action: Action::SetValue,
++            target: self.id,
++            data: Some(ActionData::Value(value.into())),
++        })
++    }
++
+     pub fn set_current_value(&self, value: f64) -> Result<()> {
+         self.do_action_internal(|_, _| ActionRequest {
+             action: Action::SetValue,
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -93,16 +93,22 @@
+         }))
+     }
+
+-    pub(crate) fn adapter_index(&self, id: usize) -> Result<usize, usize> {
+-        self.adapters.binary_search_by(|adapter| adapter.0.cmp(&id))
++    /// Returns the AT-SPI child index for a window ID, or None after its removal.
++    pub(crate) fn adapter_index(&self, id: usize) -> Option<usize>
++    {
++        // Windows publish their initial trees in activation order.
++        self.adapters.iter().position(|adapter| adapter.0 == id)
+     }
+
+     pub(crate) fn push_adapter(&mut self, id: usize, context: &Arc<Context>) {
+         self.adapters.push((id, Arc::clone(context)));
+     }
+
+-    pub(crate) fn remove_adapter(&mut self, id: usize) {
+-        if let Ok(index) = self.adapter_index(id) {
++    /// Removes the window with this ID if it is still registered.
++    pub(crate) fn remove_adapter(&mut self, id: usize)
++    {
++        if let Some(index) = self.adapter_index(id)
++        {
+             self.adapters.remove(index);
+         }
+     }

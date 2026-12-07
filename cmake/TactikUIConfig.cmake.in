@@ -1,0 +1,34 @@
+# Connecting an installed library and its wrappers from another project CMake.
+@PACKAGE_INIT@
+
+# Download the location of libraries and check the requested connection composition.
+# The export file calculates the paths from the installation site, so the package allows for transfer.
+include("${CMAKE_CURRENT_LIST_DIR}/TactikUITargets.cmake")
+set(TactikUI_core_FOUND TRUE)
+set(TactikUI_ui_FOUND @TACTIK_INSTALL_SDL@)
+set(TactikUI_ui_cpp_FOUND @TACTIK_INSTALL_SDL@)
+set(TactikUI_sdl_FOUND @TACTIK_INSTALL_SDL@)
+# No COMPONENTS standardized GUI backend.
+# For headless libraries, the consumer explicitly requests COMPONENTS core.
+if(NOT TactikUI_FIND_COMPONENTS)
+    set(TactikUI_FIND_COMPONENTS ui)
+    set(TactikUI_FIND_REQUIRED_ui TRUE)
+endif()
+if(TactikUI_sdl_FOUND AND
+   ("sdl" IN_LIST TactikUI_FIND_COMPONENTS OR
+    "ui" IN_LIST TactikUI_FIND_COMPONENTS OR "ui_cpp" IN_LIST TactikUI_FIND_COMPONENTS))
+    # Core consumers are not required to receive SDL, text and window system.
+    # CMake up to 3.30 can change PACKAGE_PREFIX_DIR nestedly find_dependency.
+    set(tactik_saved_prefix "${PACKAGE_PREFIX_DIR}")
+    include("${CMAKE_CURRENT_LIST_DIR}/TactikSDLDependencies.cmake")
+    set(PACKAGE_PREFIX_DIR "${tactik_saved_prefix}")
+    if(DEFINED TactikUI_FOUND AND NOT TactikUI_FOUND)
+        return()
+    endif()
+    include("${CMAKE_CURRENT_LIST_DIR}/TactikSDLTargets.cmake")
+endif()
+if(NOT TactikUI_ui_FOUND)
+    set(TactikUI_NOT_FOUND_MESSAGE
+        "Request COMPONENTS core for this headless package, or install the full SDL GUI package.")
+endif()
+check_required_components(TactikUI)

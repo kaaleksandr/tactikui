@@ -1,0 +1,52 @@
+## @file .clang-format
+## @brief C and C++ formatting with Allman braces and four-space indentation.
+BasedOnStyle: Microsoft
+Standard: c++14
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 100
+AccessModifierOffset: -4
+IndentCaseLabels: true
+IndentExternBlock: NoIndent
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterCaseLabel: true
+  AfterClass: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterExternBlock: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterStruct: true
+  AfterUnion: true
+  BeforeCatch: true
+  BeforeElse: true
+  BeforeLambdaBody: true
+  BeforeWhile: true
+  IndentBraces: false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+  SplitEmptyNamespace: true
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLambdasOnASingleLine: None
+AllowShortLoopsOnASingleLine: false
+InsertBraces: true
+BinPackArguments: false
+BinPackParameters: false
+Cpp11BracedListStyle: false
+BreakConstructorInitializers: BeforeColon
+AlwaysBreakTemplateDeclarations: Yes
+PackConstructorInitializers: Never
+SeparateDefinitionBlocks: Always
+PointerAlignment: Right
+DerivePointerAlignment: false
+SortIncludes: false
+SortUsingDeclarations: false
+FixNamespaceComments: false
+ReflowComments: false
+BreakStringLiterals: false

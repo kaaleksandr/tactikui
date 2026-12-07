@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Own catalogue only with TTC-fixture; System fonts and global config do not change. -->
+<fontconfig>
+    <dir>@tactik_font_fixture_directory_xml@</dir>
+    <cachedir>@tactik_font_fixture_cache_xml@</cachedir>
+    <config>
+        <rescan>
+            <int>0</int>
+        </rescan>
+    </config>
+</fontconfig>

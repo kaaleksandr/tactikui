@@ -1,0 +1,71 @@
+--- a/src/atspi/bus.rs
++++ b/src/atspi/bus.rs
+@@ -124,6 +124,10 @@
+             )
+             .await?;
+         }
++        if new_interfaces.contains(Interface::EditableText)
++        {
++            self.register_interface(&path, EditableTextInterface(node.clone())).await?;
++        }
+         if new_interfaces.contains(Interface::Text) {
+             self.register_interface(&path, TextInterface::new(node.clone()))
+                 .await?;
+@@ -168,6 +172,10 @@
+         if old_interfaces.contains(Interface::Component) {
+             self.unregister_interface::<ComponentInterface>(&path)
+                 .await?;
++        }
++        if old_interfaces.contains(Interface::EditableText)
++        {
++            self.unregister_interface::<EditableTextInterface>(&path).await?;
+         }
+         if old_interfaces.contains(Interface::Text) {
+             self.unregister_interface::<TextInterface>(&path).await?;
+--- a/src/atspi/interfaces/accessible.rs
++++ b/src/atspi/interfaces/accessible.rs
+@@ -95,6 +95,24 @@
+             .map_err(self.map_error())
+     }
+ 
++    /// It's an attitude LABELLED_BY signature addresses of this adapter.
++    fn get_relation_set(&self) -> fdo::Result<Vec<(u32, Vec<OwnedObjectAddress>)>>
++    {
++        let ids = self.node.label_ids().map_err(self.map_error())?;
++        let mut labels = Vec::new();
++        for node in ids
++        {
++            let id = ObjectId::Node { adapter: self.node.adapter_id(), node };
++            labels.push(id.to_address(self.bus_name.clone()));
++        }
++        let mut relations = Vec::new();
++        if !labels.is_empty()
++        {
++            relations.push((atspi::RelationType::LabelledBy as u32, labels));
++        }
++        Ok(relations)
++    }
++
+     fn get_index_in_parent(&self) -> fdo::Result<i32> {
+         self.node.index_in_parent().map_err(self.map_error())
+     }
+--- a/src/atspi/interfaces/text.rs
++++ b/src/atspi/interfaces/text.rs
+@@ -158,3 +158,17 @@
+             .map_err(self.map_error())
+     }
+ }
++
++/// Writeable string; instance is registered only for editable fields.
++pub(crate) struct EditableTextInterface(pub PlatformNode);
++
++#[dbus_interface(name = "org.a11y.atspi.EditableText")]
++impl EditableTextInterface
++{
++    /// Transmit new content without conversion UTF-8; False means the provider's refusal.
++    fn set_text_contents(&self, value: &str) -> fdo::Result<bool>
++    {
++        self.0.set_text_contents(value).map(|_| true)
++            .map_err(|error| crate::util::map_error_from_node(&self.0, error))
++    }
++}

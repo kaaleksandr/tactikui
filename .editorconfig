@@ -1,0 +1,18 @@
+## @file .editorconfig
+## @brief General settings of encoding, indentations and line endings for editors.
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+tab_width = 4
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[.clang-format]
+indent_size = 2

@@ -1,0 +1,104 @@
+/** @file test_sdl_clipboard_window.c @brief Checks the actual SDL backport without reading the clipboard. */
+#include <stdint.h>
+#include <stddef.h>
+
+typedef void *HWND;
+typedef int BOOL;
+
+enum
+{
+    FALSE = 0,
+    TRUE = 1
+};
+
+/** @brief The minimum SDL fields are only needed to execute the extracted function. */
+typedef struct SDL_WindowData
+{
+    HWND hwnd;
+} SDL_WindowData;
+
+typedef struct SDL_Window
+{
+    SDL_WindowData *internal;
+    struct SDL_Window *next;
+} SDL_Window;
+
+typedef struct SDL_VideoDevice
+{
+    SDL_Window *windows;
+} SDL_VideoDevice;
+
+static HWND opened;
+static int attempts, delays, rejected;
+
+/**
+ * @brief Saves the selected window without referring to the system clipboard.
+ * @param hwnd The selected borrowed HWND or NULL.
+ * @return TRUE after the specified number of failures, otherwise FALSE.
+ */
+static BOOL OpenClipboard(HWND hwnd)
+{
+    opened = hwnd;
+    ++attempts;
+    return attempts > rejected;
+}
+
+/**
+ * @brief Accounts for the requested delay without waiting and system calls.
+ * @param milliseconds Duration in milliseconds, expected to be 10 for SDL.
+ * @return Returns nothing; increases the total delay counter.
+ */
+static void SDL_Delay(int milliseconds)
+{
+    delays += milliseconds;
+}
+
+/**
+ * @brief Opens a clipboard with the initialized window selected; source extracted from SDL.
+ * @param _this Borrowed video device with full window list, not NULL.
+ * @return TRUE on opening, otherwise FALSE after three attempts; the caller must close the clipboard.
+ */
+@SDL_OPEN_CLIPBOARD@
+
+/**
+ * @brief Checks for head without internal, completely empty list, no ready windows and retry.
+ * @return Zero on success, otherwise the number of the broken case; the system clipboard is not changed.
+ */
+int main(void)
+{
+    SDL_WindowData data = { (HWND)(uintptr_t)42 };
+    SDL_Window ready = { &data, 0 };
+    SDL_Window pending = { 0, &ready };
+    SDL_VideoDevice device = { &pending };
+    if (!WIN_OpenClipboard(&device) || opened != data.hwnd || attempts != 1 || delays)
+    {
+        return 1;
+    }
+    pending.next = 0;
+    attempts = 0;
+    if (!WIN_OpenClipboard(&device) || opened || attempts != 1)
+    {
+        return 2;
+    }
+    device.windows = 0;
+    attempts = 0;
+    if (!WIN_OpenClipboard(&device) || opened || attempts != 1)
+    {
+        return 3;
+    }
+    device.windows = &pending;
+    pending.next = &ready;
+    attempts = delays = 0;
+    rejected = 2;
+    if (!WIN_OpenClipboard(&device) || opened != data.hwnd || attempts != 3 || delays != 20)
+    {
+        return 4;
+    }
+    attempts = delays = 0;
+    rejected = 3;
+    if (WIN_OpenClipboard(&device) || attempts != 3 || delays != 30)
+    {
+        return 5;
+    }
+    return 0;
+}

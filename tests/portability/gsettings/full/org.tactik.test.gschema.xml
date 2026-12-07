@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Isolated test circuits; backend memory does not change user settings. -->
+<schemalist>
+    <schema id="org.gnome.desktop.interface" path="/org/gnome/desktop/interface/">
+        <key name="enable-animations" type="b"><default>true</default></key>
+        <key name="cursor-blink" type="b"><default>true</default></key>
+        <key name="cursor-blink-time" type="i"><default>1200</default></key>
+    </schema>
+    <schema id="org.gnome.desktop.a11y.interface" path="/org/gnome/desktop/a11y/interface/">
+        <key name="high-contrast" type="b"><default>false</default></key>
+    </schema>
+</schemalist>

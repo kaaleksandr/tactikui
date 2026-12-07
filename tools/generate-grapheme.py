@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Creates internal Unicode 17.0 tables; only required for data updates."""
+
+import argparse
+import hashlib
+from pathlib import Path
+
+
+SOURCES = {
+    "GraphemeBreakProperty.txt": (
+        "d6b51d1d2ae5c33b451b7ed994b48f1f4dc62b2272a5831e7fd418514a6bae89",
+        "https://www.unicode.org/Public/17.0.0/ucd/auxiliary/GraphemeBreakProperty.txt",
+    ),
+    "emoji-data.txt": (
+        "2cb2bb9455cda83e8481541ecf5b6dfda66a3bb89efa3fa7c5297eccf607b72b",
+        "https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-data.txt",
+    ),
+    "DerivedCoreProperties.txt": (
+        "24c7fed1195c482faaefd5c1e7eb821c5ee1fb6de07ecdbaa64b56a99da22c08",
+        "https://www.unicode.org/Public/17.0.0/ucd/DerivedCoreProperties.txt",
+    ),
+    "GraphemeBreakTest.txt": (
+        "e2d134d2c52919bace503ebb6a551c1855fe1a1faec18478c78fff254a1793ec",
+        "https://www.unicode.org/Public/17.0.0/ucd/auxiliary/GraphemeBreakTest.txt",
+    ),
+    "LICENSE.txt": (
+        "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
+        "https://www.unicode.org/license.txt",
+    ),
+}
+
+# Values must match enum grapheme_break into tkui_grapheme.c.
+GCB = {
+    "Other": 0,
+    "CR": 1,
+    "LF": 2,
+    "Control": 3,
+    "Extend": 4,
+    "ZWJ": 5,
+    "Regional_Indicator": 6,
+    "Prepend": 7,
+    "SpacingMark": 8,
+    "L": 9,
+    "V": 10,
+    "T": 11,
+    "LV": 12,
+    "LVT": 13,
+}
+INCB = {"Consonant": 1, "Extend": 2, "Linker": 3}
+
+
+def read_pinned(directory):
+    """Checks the source before any recording.
+
+    Args:
+        directory: Borrowed directory containing the five upstream files.
+    Returns:
+        Dictionary of decoded UTF-8 files; if incorrect SHA-256 rouses ValueError.
+    """
+    result = {}
+    for name, (digest, url) in SOURCES.items():
+        data = (directory / name).read_bytes()
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != digest:
+            raise ValueError(f"SHA-256 {name}: {actual}, expected {digest}; source {url}")
+        result[name] = data.decode("utf-8")
+    return result
+
+
+def records(source):
+    """Reads explicit ranges of properties, excluding comments and @missing.
+
+    Args:
+        source: Complete text of the verified UCD file.
+    Returns:
+        Iterator threes (beginning, end inclusive, list of property fields)).
+    """
+    for line in source.splitlines():
+        body = line.partition("#")[0].strip()
+        if not body:
+            continue
+        fields = [field.strip() for field in body.split(";")]
+        ends = fields[0].split("..")
+        first = int(ends[0], 16)
+        last = int(ends[-1], 16)
+        if first > last or last > 0x10FFFF:
+            raise ValueError(f"Invalid code point range: {line}")
+        yield first, last, fields[1:]
+
+
+def properties(sources):
+    """Gathers GCB, InCB, Extended_Pictographic and Default_Ignorable scalar-byte.
+
+    Args:
+        sources: Upstream file contents verified by SHA-256.
+    Returns:
+        Byte array covering all code points except algorithmically computed Hangul syllables.
+    """
+    values = bytearray(0x110000)
+    for first, last, fields in records(sources["GraphemeBreakProperty.txt"]):
+        value = GCB[fields[0]]
+        for codepoint in range(first, last + 1):
+            if values[codepoint] & 15:
+                raise ValueError(f"Overlapping GCB: {codepoint:04X}")
+            values[codepoint] |= value
+    for first, last, fields in records(sources["DerivedCoreProperties.txt"]):
+        if fields[0] == "Default_Ignorable_Code_Point":
+            for codepoint in range(first, last + 1):
+                values[codepoint] |= 128
+        if fields[0] != "InCB":
+            continue
+        value = INCB[fields[1]] << 4
+        for codepoint in range(first, last + 1):
+            if values[codepoint] & 48:
+                raise ValueError(f"Overlapping InCB: {codepoint:04X}")
+            values[codepoint] |= value
+    for first, last, fields in records(sources["emoji-data.txt"]):
+        if fields[0] == "Extended_Pictographic":
+            for codepoint in range(first, last + 1):
+                values[codepoint] |= 64
+    # GB6..GB8: Standard Hangul syllables save 798 band entries.
+    for codepoint in range(0xAC00, 0xD7A4):
+        expected = GCB["LVT"] if (codepoint - 0xAC00) % 28 else GCB["LV"]
+        if values[codepoint] != expected:
+            raise ValueError(f"Unexpected Hangul properties: {codepoint:04X}")
+        values[codepoint] = 0
+    return values
+
+
+def render(values):
+    """Compresses adjacent identical non-zero properties into a reproducible C99 header.
+
+    Args:
+        values: Read-only table indexed by code point.
+    Returns:
+        UTF-8 header with LF line endings and no generation timestamp.
+    """
+    lines = [
+        "/**",
+        " * @file tkui_grapheme_data_internal.h",
+        " * @brief Unicode 17.0.0 tables generated by tools/generate-grapheme.py.",
+        " * Unicode data: Copyright © 1991-2026 Unicode, Inc.; Unicode License V3.",
+        " * License and sources: third_party/unicode/LICENSE.txt and README.md.",
+        " * Do not edit. GCB: bits 0..3; InCB: bits 4..5; EP: bit 6; DI: bit 7.",
+        " */",
+        "#ifndef TACTIK_CORE_INTERNAL_TKUI_GRAPHEME_DATA_H",
+        "#define TACTIK_CORE_INTERNAL_TKUI_GRAPHEME_DATA_H",
+        "",
+        "// clang-format off",
+        "static const grapheme_range grapheme_ranges[] =",
+        "{",
+    ]
+    first = 0
+    while first < len(values):
+        end = first + 1
+        while end < len(values) and values[end] == values[first]:
+            end += 1
+        if values[first]:
+            lines += [
+                "    {",
+                f"        0x{first:06X}u, 0x{end - 1:06X}u, {values[first]}u",
+                "    },",
+            ]
+        first = end
+    lines += ["};", "// clang-format on", "", "#endif", ""]
+    return "\n".join(lines)
+
+
+def main():
+    """Verifies arguments and writes or compares the generated file.
+
+    Args:
+        No; accepts --data-dir, --output and optional --check from the command line.
+    Returns:
+        Zero on success. Invalid data or a failed comparison produces a nonzero exit code.
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    output = render(properties(read_pinned(args.data_dir))).encode("utf-8")
+    if args.check:
+        if args.output.read_bytes() != output:
+            raise ValueError(f"Generated file differs: {args.output}")
+    else:
+        args.output.write_bytes(output)
+    print(f"Unicode 17.0.0: {len(output)} generated bytes; SHA-256 inputs verified")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

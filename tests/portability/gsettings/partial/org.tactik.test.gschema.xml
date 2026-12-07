@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Incorrect types and missing keys should not cause fatal errors GIO. -->
+<schemalist>
+    <schema id="org.gnome.desktop.interface" path="/org/gnome/desktop/interface/">
+        <key name="enable-animations" type="s"><default>'invalid'</default></key>
+        <key name="cursor-blink-time" type="i"><default>-1</default></key>
+    </schema>
+    <schema id="org.gnome.desktop.a11y.interface" path="/org/gnome/desktop/a11y/interface/">
+        <key name="high-contrast" type="i"><default>1</default></key>
+    </schema>
+</schemalist>

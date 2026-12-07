@@ -1,0 +1,100 @@
+--- a/src/tree.rs
++++ b/src/tree.rs
+@@ -37,17 +37,19 @@
+         }
+     }
+
++    /// Applies a tree and focus update and records changes for the adapter when requested.
+     fn update(
+         &mut self,
+         update: TreeUpdate,
+         is_host_focused: bool,
+         mut changes: Option<&mut InternalChanges>,
+-    ) {
+-        let mut orphans = HashSet::new();
++    )
++    {
++        let mut detached = Vec::new();
+
+         if let Some(tree) = update.tree {
+             if tree.root != self.data.root {
+-                orphans.insert(self.data.root);
++                detached.push((self.data.root, None));
+             }
+             self.data = tree;
+         }
+@@ -74,8 +76,6 @@
+         }
+
+         for (node_id, node_data) in update.nodes {
+-            orphans.remove(&node_id);
+-
+             let mut seen_child_ids = HashSet::new();
+             for (child_index, child_id) in node_data.children().iter().enumerate() {
+                 if seen_child_ids.contains(child_id) {
+@@ -84,7 +84,6 @@
+                         node_id.0, child_id.0
+                     );
+                 }
+-                orphans.remove(child_id);
+                 let parent_and_index = ParentAndIndex(node_id, child_index);
+                 if let Some(child_state) = self.nodes.get_mut_cow(child_id) {
+                     if child_state.parent_and_index != Some(parent_and_index) {
+@@ -110,7 +109,7 @@
+                 }
+                 for child_id in node_state.data.children().iter() {
+                     if !seen_child_ids.contains(child_id) {
+-                        orphans.insert(*child_id);
++                        detached.push((*child_id, Some(node_id)));
+                     }
+                 }
+                 if *node_state.data != node_data {
+@@ -144,30 +143,24 @@
+         self.focus = update.focus;
+         self.is_host_focused = is_host_focused;
+
+-        if !orphans.is_empty() {
+-            let mut to_remove = HashSet::new();
+-
+-            fn traverse_orphan(
+-                nodes: &ChunkMap<NodeId, NodeState>,
+-                to_remove: &mut HashSet<NodeId>,
+-                id: NodeId,
+-            ) {
+-                to_remove.insert(id);
+-                let node = nodes.get(&id).unwrap();
+-                for child_id in node.data.children().iter() {
+-                    traverse_orphan(nodes, to_remove, *child_id);
+-                }
+-            }
+-
+-            for id in orphans {
+-                traverse_orphan(&self.nodes, &mut to_remove, id);
+-            }
+-
+-            for id in to_remove {
+-                if self.nodes.remove_cow(&id).is_some() {
+-                    if let Some(changes) = &mut changes {
+-                        changes.removed_node_ids.insert(id);
+-                    }
++        // A later snapshot can move a child out of a subtree that disappears.
++        // Resolve each detached edge against the final parent, after all nodes are updated.
++        while let Some((id, former_parent)) = detached.pop()
++        {
++            let parent = self.node_by_id(id).and_then(|node| node.parent_id());
++            if id == root || parent != former_parent
++            {
++                continue;
++            }
++            if let Some(node) = self.nodes.remove_cow(&id)
++            {
++                for child in node.data.children()
++                {
++                    detached.push((*child, Some(id)));
++                }
++                if let Some(changes) = &mut changes
++                {
++                    changes.removed_node_ids.insert(id);
+                 }
+             }
+         }

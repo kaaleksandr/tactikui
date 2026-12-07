@@ -1,0 +1,131 @@
+## @file TactikText.cmake
+## @brief An explicit build-tree library of text; dependencies are not included in the headless core.
+include_guard(GLOBAL)
+include("${CMAKE_CURRENT_LIST_DIR}/TactikCore.cmake")
+get_filename_component(TACTIK_TEXT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+set(TACTIK_TEXT_PREFIX "" CACHE PATH "Verified static text stack built by build-text-stack.py")
+if(WIN32 OR TACTIK_TEXT_PREFIX)
+    set(tactik_text_provider_default PREFIX)
+else()
+    set(tactik_text_provider_default SYSTEM)
+endif()
+set(TACTIK_TEXT_PROVIDER "${tactik_text_provider_default}" CACHE STRING "Text dependencies: SYSTEM or PREFIX")
+set_property(CACHE TACTIK_TEXT_PROVIDER PROPERTY STRINGS SYSTEM PREFIX)
+
+if(TACTIK_TEXT_PROVIDER STREQUAL "SYSTEM")
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(TACTIK_TEXT_SYSTEM REQUIRED IMPORTED_TARGET freetype2 harfbuzz fribidi)
+    set(tactik_text_dependencies PkgConfig::TACTIK_TEXT_SYSTEM)
+elseif(TACTIK_TEXT_PROVIDER STREQUAL "PREFIX")
+    # The manifest is not executed as CMake code: the local build only reports the checked fields.
+    set(tactik_text_manifest "${TACTIK_TEXT_PREFIX}/share/tactik/text-stack.json")
+    if(NOT WIN32 OR NOT EXISTS "${tactik_text_manifest}")
+        message(FATAL_ERROR "PREFIX requires Windows and a completed tools/build-text-stack.py build. Set TACTIK_TEXT_PREFIX to its printed install directory; Linux currently uses SYSTEM.")
+    endif()
+    if(NOT MSVC AND NOT CMAKE_C_SIMULATE_ID STREQUAL "MSVC")
+        message(FATAL_ERROR "The static Windows text prefix requires the MSVC ABI (MSVC or Clang targeting windows-msvc).")
+    endif()
+    file(READ "${tactik_text_manifest}" tactik_text_metadata)
+    foreach(field architecture configuration runtime freetype harfbuzz fribidi)
+        string(JSON tactik_text_${field} GET "${tactik_text_metadata}" "${field}")
+    endforeach()
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+        set(tactik_text_architecture_expected x86)
+    else()
+        set(tactik_text_architecture_expected x64)
+    endif()
+    if(NOT tactik_text_architecture STREQUAL tactik_text_architecture_expected)
+        message(FATAL_ERROR "TACTIK_TEXT_PREFIX architecture ${tactik_text_architecture} does not match ${tactik_text_architecture_expected}.")
+    endif()
+    if(CMAKE_CONFIGURATION_TYPES OR NOT CMAKE_BUILD_TYPE STREQUAL tactik_text_configuration)
+        message(FATAL_ERROR "This text prefix requires a single-configuration ${tactik_text_configuration} build; rebuild the stack for the desired configuration.")
+    endif()
+    set(tactik_text_runtime_expected MultiThreaded)
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        string(APPEND tactik_text_runtime_expected Debug)
+    endif()
+    if(NOT tactik_text_runtime STREQUAL tactik_text_runtime_expected OR
+       (NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreaded$<$<CONFIG:Debug>:Debug>" AND
+        NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL tactik_text_runtime_expected))
+        message(FATAL_ERROR "The text prefix requires the same static CMAKE_MSVC_RUNTIME_LIBRARY as the application (${tactik_text_runtime_expected}).")
+    endif()
+    file(READ "${TACTIK_TEXT_ROOT}/tools/text-stack/sources.json" tactik_text_source_lock)
+    foreach(dependency freetype harfbuzz fribidi)
+        string(JSON tactik_text_version_expected GET
+            "${tactik_text_source_lock}" "${dependency}" version)
+        if(NOT tactik_text_${dependency} STREQUAL tactik_text_version_expected)
+            message(FATAL_ERROR "The text prefix ${dependency} version differs from tools/text-stack/sources.json; rebuild it.")
+        endif()
+        string(JSON tactik_text_hash_expected GET
+            "${tactik_text_source_lock}" "${dependency}" sha256)
+        string(JSON tactik_text_hash_recorded GET
+            "${tactik_text_metadata}" sources "${dependency}" sha256)
+        if(NOT tactik_text_hash_recorded STREQUAL tactik_text_hash_expected)
+            message(FATAL_ERROR "The text prefix ${dependency} source hash differs from sources.json; rebuild it.")
+        endif()
+    endforeach()
+
+    # Explicit archives prevent find_package from accidentally selecting a DLL or another architecture.
+    foreach(dependency freetype harfbuzz fribidi)
+        if(dependency STREQUAL "fribidi")
+            set(tactik_text_archive "${TACTIK_TEXT_PREFIX}/lib/libfribidi.a")
+            set(tactik_text_include "${TACTIK_TEXT_PREFIX}/include/fribidi")
+        elseif(dependency STREQUAL "freetype")
+            set(tactik_text_archive "${TACTIK_TEXT_PREFIX}/lib/freetype.lib")
+            set(tactik_text_include "${TACTIK_TEXT_PREFIX}/include/freetype2")
+        else()
+            set(tactik_text_archive "${TACTIK_TEXT_PREFIX}/lib/harfbuzz.lib")
+            set(tactik_text_include "${TACTIK_TEXT_PREFIX}/include/harfbuzz")
+        endif()
+        if(NOT EXISTS "${tactik_text_archive}" OR NOT IS_DIRECTORY "${tactik_text_include}")
+            message(FATAL_ERROR "Incomplete text prefix: ${tactik_text_archive} or its headers are missing.")
+        endif()
+        add_library(tactik_text_${dependency} STATIC IMPORTED)
+        set_target_properties(tactik_text_${dependency} PROPERTIES
+            IMPORTED_LOCATION "${tactik_text_archive}"
+            INTERFACE_INCLUDE_DIRECTORIES "${tactik_text_include}")
+    endforeach()
+    target_compile_definitions(tactik_text_fribidi INTERFACE FRIBIDI_LIB_STATIC)
+    target_link_libraries(tactik_text_harfbuzz INTERFACE tactik_text_freetype)
+    set(tactik_text_dependencies tactik_text_harfbuzz tactik_text_freetype tactik_text_fribidi)
+else()
+    message(FATAL_ERROR "TACTIK_TEXT_PROVIDER must be SYSTEM or PREFIX.")
+endif()
+
+# The external renderer gets the same public paths to the command list in the build-tree and SDK.
+foreach(header IN ITEMS tkui_text.h tkui_code_view.h)
+    configure_file("${TACTIK_TEXT_ROOT}/src/platform/${header}"
+        "${TACTIK_CORE_GENERATED_INCLUDE}/tactik/platform/${header}" COPYONLY)
+endforeach()
+
+add_library(tactik_text STATIC
+    "${TACTIK_TEXT_ROOT}/src/platform/tkui_text.c"
+    "${TACTIK_TEXT_ROOT}/src/platform/tkui_text_block.c"
+    "${TACTIK_TEXT_ROOT}/src/platform/tkui_code_view.c"
+    "${TACTIK_TEXT_ROOT}/src/platform/tkui_label_view.c"
+    "${TACTIK_TEXT_ROOT}/src/platform/tkui_caption_view.c"
+    "${TACTIK_TEXT_ROOT}/src/platform/tkui_slider_view.c"
+    "${TACTIK_TEXT_ROOT}/src/platform/tkui_edit_view.c")
+add_library(tactik::text ALIAS tactik_text)
+target_link_libraries(tactik_text PUBLIC tactik::core PRIVATE ${tactik_text_dependencies})
+target_include_directories(tactik_text PUBLIC "$<BUILD_INTERFACE:${TACTIK_TEXT_ROOT}/src/platform>")
+target_compile_features(tactik_text PUBLIC c_std_99)
+set_target_properties(tactik_text PROPERTIES C_EXTENSIONS OFF)
+if(WIN32)
+    target_compile_definitions(tactik_text PRIVATE WINVER=0x0601 _WIN32_WINNT=0x0601)
+endif()
+if(MSVC OR CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    target_compile_options(tactik_text PRIVATE /W4 /utf-8 /GS)
+    if(TACTIK_WARNINGS_AS_ERRORS)
+        target_compile_options(tactik_text PRIVATE /WX)
+    endif()
+else()
+    target_compile_options(tactik_text PRIVATE -Wall -Wextra -Wpedantic -fstack-protector-strong)
+    if(TACTIK_WARNINGS_AS_ERRORS)
+        target_compile_options(tactik_text PRIVATE -Werror)
+    endif()
+endif()
+# install/export will be added with the release of the text API; currently it is the add_subdirectory target.
+if(TARGET tactik_sdl_platform)
+    include("${CMAKE_CURRENT_LIST_DIR}/TactikSDLEditor.cmake")
+endif()

@@ -1,0 +1,18 @@
+/** @file @brief Sample image files and Windows drawing system resources. */
+#include "picture_resources.h"
+
+/* Type 10 stores the source file entirely for reading verification from resources. */
+TEST_PICTURE_PNG 10 "images/quadrants.png"
+TEST_PICTURE_BMP 10 "images/quadrants.bmp"
+TEST_PICTURE_ICO 10 "images/quadrants.ico"
+TEST_PICTURE_JPG 10 "images/quadrants.jpg"
+TEST_PICTURE_JPEG 10 "images/quadrants.jpeg"
+TEST_PICTURE_GIF 10 "images/quadrants.gif"
+TEST_PICTURE_ALPHA 10 "images/alpha.png"
+TEST_PICTURE_ANIMATED 10 "images/animated.gif"
+TEST_PICTURE_TIFF 10 "images/quadrants.tiff"
+TEST_PICTURE_WDP 10 "images/quadrants.wdp"
+TEST_PICTURE_MULTIPAGE 10 "images/multipage.tiff"
+/* Windows reads these types of resources as system drawings and icons. */
+TEST_PICTURE_BITMAP BITMAP "images/quadrants.bmp"
+TEST_PICTURE_ICON ICON "images/quadrants.ico"

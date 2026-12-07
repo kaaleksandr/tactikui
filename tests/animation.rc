@@ -1,0 +1,21 @@
+/** @file @brief Sample GIFs for testing drawing and playback after modification. */
+/* Samples with infinite, finite and single playback and single frame. */
+701 10 "giffixtures/infinite.gif"
+702 10 "giffixtures/finite.gif"
+703 10 "giffixtures/once.gif"
+704 10 "giffixtures/single.gif"
+/* Frame assembly with background restoration and damaged second frame. */
+705 10 "giffixtures/composition.gif"
+/* The first frame is correct: the failure should clear the already partially loaded animation. */
+706 10 "giffixtures/broken-second-frame.gif"
+/* Incorrect size, number of frames, format and total number of dots. */
+707 10 "giffixtures/oversized.gif"
+708 10 "giffixtures/empty-canvas.gif"
+709 10 "giffixtures/too-many-frames.gif"
+710 10 "images/quadrants.png"
+711 10 "giffixtures/too-many-pixels.gif"
+712 10 "giffixtures/outside-canvas.gif"
+/* The opaque background and the separate frame palette are tested independently. */
+713 10 "giffixtures/opaque-local-palette.gif"
+/* The address by name should load the same template as the address by number. */
+NAMED_ANIMATION 10 "giffixtures/infinite.gif"

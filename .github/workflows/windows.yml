@@ -1,0 +1,134 @@
+name: Windows validation
+
+"on":
+    push:
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    PYTHONUTF8: "1"
+
+defaults:
+    run:
+        shell: bash
+
+jobs:
+    formatting:
+        name: C and C++ formatting
+        runs-on: windows-2022
+        timeout-minutes: 10
+        steps:
+            - name: Check out source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Verify clang-format 16 or newer
+              run: |
+                  mkdir -p build/ci/logs
+                  python tools/verify-windows.py --format-only 2>&1 | tee build/ci/logs/formatting.txt
+
+            - name: Upload formatting diagnostics
+              if: always()
+              uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+              with:
+                  name: windows-formatting-diagnostics
+                  path: build/ci/logs/formatting.txt
+                  if-no-files-found: warn
+                  retention-days: 14
+
+    # Build the SDL backend against the pinned text stack and validate the installed SDK.
+    sdl:
+        name: SDL package ${{ matrix.architecture }} Release
+        needs: formatting
+        runs-on: windows-2022
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                architecture: [x86, x64]
+        env:
+            CI_ARCHITECTURE: ${{ matrix.architecture }}
+        steps:
+            - name: Check out source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Build pinned text stack, SDL, tests and relocated consumers
+              run: |
+                  mkdir -p build/ci/logs
+                  python .github/workflows/build_sdl_package.py 2>&1 | tee "build/ci/logs/sdl-$CI_ARCHITECTURE.txt"
+
+            - name: Upload SDL and package diagnostics
+              if: always()
+              uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+              with:
+                  name: windows-sdl-${{ matrix.architecture }}-diagnostics
+                  path: |
+                      build/ci/logs/sdl-*.txt
+                      build/ci/sdl-*/Testing/Temporary/
+                      build/ci/sdl-consumer-*/Testing/Temporary/
+                  if-no-files-found: warn
+                  retention-days: 14
+
+    build:
+        name: Default SDL ${{ matrix.architecture }} ${{ matrix.configuration }}
+        needs: formatting
+        runs-on: windows-2022
+        timeout-minutes: 60
+        strategy:
+            # Collect results for every architecture and configuration even if one fails.
+            fail-fast: false
+            matrix:
+                architecture: [x86, x64]
+                configuration: [Debug, Release]
+        env:
+            CI_ARCHITECTURE: ${{ matrix.architecture }}
+            CI_CONFIGURATION: ${{ matrix.configuration }}
+            CI_BUILD_DIRECTORY: build/ci/${{ matrix.architecture }}-${{ matrix.configuration }}
+        steps:
+            - name: Check out source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Build, test and audit PE imports
+              run: |
+                  mkdir -p build/ci/logs
+                  python tools/verify-windows.py --architecture "$CI_ARCHITECTURE" \
+                      --configuration "$CI_CONFIGURATION" --build-directory "$CI_BUILD_DIRECTORY" \
+                      --skip-format --enable-font-locator 2>&1 | tee "build/ci/logs/$CI_ARCHITECTURE-$CI_CONFIGURATION.txt"
+
+            - name: Verify installed CRT package and hardening
+              if: matrix.configuration == 'Release'
+              run: |
+                  python tools/test-crt-consumer.py --architecture "$CI_ARCHITECTURE" \
+                      --build-directory "$CI_BUILD_DIRECTORY/crt-consumer" 2>&1 | tee "build/ci/logs/crt-$CI_ARCHITECTURE.txt"
+
+            - name: Analyze library and examples
+              if: matrix.architecture == 'x86' && matrix.configuration == 'Release'
+              run: |
+                  python tools/analyze-windows.py --architecture "$CI_ARCHITECTURE" \
+                      --configuration "$CI_CONFIGURATION" --build-directory "$CI_BUILD_DIRECTORY"
+
+            - name: Upload build and test diagnostics
+              if: always()
+              uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+              with:
+                  name: windows-${{ matrix.architecture }}-${{ matrix.configuration }}-diagnostics
+                  path: |
+                      build/ci/logs/*.txt
+                      ${{ env.CI_BUILD_DIRECTORY }}/CMakeFiles/CMakeConfigureLog.yaml
+                      ${{ env.CI_BUILD_DIRECTORY }}/Testing/Temporary/*.log
+                      ${{ env.CI_BUILD_DIRECTORY }}/static-analysis/*.txt
+                      ${{ env.CI_BUILD_DIRECTORY }}/crt-consumer/*.txt
+                  if-no-files-found: warn
+                  retention-days: 14

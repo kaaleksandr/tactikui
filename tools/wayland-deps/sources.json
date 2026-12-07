@@ -1,0 +1,12 @@
+{
+    "libdecor": {
+        "archive": "libdecor-0.2.2.tar.gz",
+        "url": "https://deb.debian.org/debian/pool/main/libd/libdecor-0/libdecor-0_0.2.2.orig.tar.gz",
+        "sha256": "40a1d8be07d8b1f66e8fb98a1f4a84549ca6bf992407198a5055952be80a8525"
+    },
+    "fontconfig": {
+        "archive": "fontconfig-2.15.0.tar.xz",
+        "url": "https://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig_2.15.0.orig.tar.xz",
+        "sha256": "63a0658d0e06e0fa886106452b58ef04f21f58202ea02a94c39de0d3335d7c0e"
+    }
+}

@@ -1,0 +1,264 @@
+name: Linux core and integration modules
+
+"on":
+    push:
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+defaults:
+    run:
+        shell: bash
+
+jobs:
+    core:
+        name: Headless core and installed C99/C++14 consumers
+        runs-on: ubuntu-latest
+        container: debian:13
+        timeout-minutes: 15
+        steps:
+            # The core build has no SDL or text-stack dependencies.
+            - name: Install C and C++ build tools
+              run: |
+                  apt-get update
+                  apt-get install --no-install-recommends -y \
+                      ca-certificates git build-essential cmake ninja-build
+
+            - name: Check out source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Configure root core build without integration dependencies
+              run: |
+                  cmake -S . -B build/linux-core -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                      -DTACTIK_BUILD_GUI=OFF -DTACTIK_BUILD_NATIVE_UI=OFF \
+                      -DTACTIK_TEST_SDL=OFF -DTACTIK_TEST_TEXT=OFF
+
+            - name: Build and test the headless core
+              run: |
+                  cmake --build build/linux-core --parallel 2
+                  ctest --test-dir build/linux-core --output-on-failure --no-tests=error
+
+            - name: Install the core package
+              run: |
+                  cmake --install build/linux-core \
+                      --prefix "$GITHUB_WORKSPACE/build/linux-core-install"
+
+            # Consumers locate the installed core component with find_package.
+            - name: Build and test external C99 and C++14 consumers
+              run: |
+                  cmake -S tests/core_consumer -B build/linux-core-consumer -G Ninja \
+                      -DCMAKE_BUILD_TYPE=Release \
+                      "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/linux-core-install"
+                  cmake --build build/linux-core-consumer --parallel 2
+                  ctest --test-dir build/linux-core-consumer --output-on-failure --no-tests=error
+
+            - name: Upload core and package diagnostics
+              if: always()
+              uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+              with:
+                  name: linux-core-diagnostics
+                  path: |
+                      build/linux-core/Testing/Temporary/
+                      build/linux-core-consumer/Testing/Temporary/
+                  if-no-files-found: warn
+                  retention-days: 14
+
+    integration:
+        name: Portable text and SDL ${{ matrix.driver }} GUI
+        runs-on: ubuntu-latest
+        container: debian:13
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                driver: [x11, wayland]
+        steps:
+            # Test native modal windows, parent relationships and popups on isolated display servers.
+            - name: Install SDL and text development dependencies
+              run: |
+                  apt-get update
+                  apt-get install --no-install-recommends -y \
+                      ca-certificates git build-essential cmake ninja-build pkg-config rustup \
+                      libsdl3-dev libfreetype-dev libharfbuzz-dev libfribidi-dev \
+                      libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev \
+                      libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+                      libxss-dev libxtst-dev libegl1-mesa-dev libgl-dev libgles-dev \
+                      libfontconfig-dev libglib2.0-dev libglib2.0-bin fonts-dejavu-core \
+                      libgtk-3-dev libdbus-1-dev gperf \
+                      libx11-dev libxcb1-dev libx11-xcb1 python3 xvfb xauth openbox x11-utils weston \
+                      dbus-daemon dbus-bin at-spi2-core fcitx5 fcitx5-pinyin fonts-noto-cjk xdotool sway
+
+            - name: Check out source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Configure root build with explicit integration checks
+              run: |
+                  cmake -S . -B build/linux-integration -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                      -DTACTIK_BUILD_NATIVE_UI=OFF -DTACTIK_TEST_SDL=ON -DTACTIK_TEST_TEXT=ON \
+                      -DTACTIK_BUILD_SDL_EXAMPLES=ON -DTACTIK_BUILD_FONT_LOCATOR=ON \
+                      -DTACTIK_BUILD_SDL_APP_TEXT=ON -DTACTIK_INSTALL_SDL=ON \
+                      -DTACTIK_BUILD_IME_ACCEPTANCE=ON
+
+            - name: Build integration modules
+              run: cmake --build build/linux-integration --parallel 2
+
+            - name: Test the core and text without a display
+              run: |
+                  ctest --test-dir build/linux-integration \
+                      --output-on-failure -LE gui --no-tests=error
+
+            # The dummy video driver supports the basic services exercised below.
+            - name: Test SDL window and logical input with the dummy video driver
+              env:
+                  SDL_VIDEO_DRIVER: dummy
+              run: |
+                  ctest --test-dir build/linux-integration \
+                      --output-on-failure --no-tests=error \
+                      -R '^(sdl_window|sdl_input|sdl_canvas)$'
+
+            - name: Test GUI with an isolated X11 or Wayland server
+              run: |
+                  if [ '${{ matrix.driver }}' = wayland ]; then
+                      python3 tools/build-linux-wayland-deps.py
+                      python3 tools/test-linux-gui.py --driver wayland \
+                          --library-directory build/wayland-deps/runtime-prefix/lib \
+                          build/linux-integration
+                  else
+                      python3 tools/test-linux-gui.py --driver x11 build/linux-integration
+                  fi
+
+            - name: Test choice and modal windows with AT-SPI active on X11
+              if: matrix.driver == 'x11'
+              run: |
+                  GSETTINGS_BACKEND=memory dbus-run-session -- sh -ec '
+                      dbus-send --session --print-reply --dest=org.a11y.Bus /org/a11y/bus \
+                          org.freedesktop.DBus.Properties.Set string:org.a11y.Status string:IsEnabled variant:boolean:true
+                      exec python3 tools/test-linux-gui.py --driver x11 build/linux-integration \
+                          -R "^sdl_app_(choice|choice_color|choice_bitmap|modal)$"
+                  '
+
+            # Run Sway as a regular user with a private profile and D-Bus session.
+            - name: Test real Pinyin composition and native candidates
+              run: |
+                  useradd --create-home --uid 1001 tactik-ime
+                  mkdir -p build/ci-ime
+                  chown tactik-ime:tactik-ime build/ci-ime
+                  runuser -u tactik-ime -- python3 tools/test-linux-ime.py \
+                      --driver '${{ matrix.driver }}' \
+                      --executable build/linux-integration/tactik_ime_acceptance \
+                      --output 'build/ci-ime/${{ matrix.driver }}'
+
+            # Both sessions use the pinned SDL release. Wayland presents CPU frames through shared memory.
+            - name: Test real Pinyin with ASan UBSan and LSan
+              run: |
+                  cmake -S . -B build/linux-ime-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+                      -DBUILD_TESTING=ON -DTACTIK_TEST_SDL=ON -DTACTIK_BUILD_NATIVE_UI=OFF \
+                      -DTACTIK_BUILD_EXAMPLES=OFF -DTACTIK_BUILD_TEXT=ON \
+                      -DTACTIK_BUILD_FONT_LOCATOR=ON -DTACTIK_BUILD_SDL_APP_TEXT=ON \
+                      -DTACTIK_BUILD_IME_ACCEPTANCE=ON -DTACTIK_BUILD_SDL_EXAMPLES=ON \
+                      '-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
+                      '-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
+                      '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
+                  cmake --build build/linux-ime-asan \
+                      --target tactik_ime_acceptance test_sdl_cpu_lifetime --parallel 2
+                  if [ '${{ matrix.driver }}' = wayland ]; then
+                      runuser -u tactik-ime -- python3 tools/probe-linux-sdl-lifetime.py \
+                          --executable build/linux-ime-asan/tests/portability/test_sdl_cpu_lifetime \
+                          --cycles 10 --output build/ci-ime/wayland-lifetime-asan
+                  else
+                      python3 tools/test-linux-gui.py --driver x11 build/linux-ime-asan \
+                          -R '^sdl_cpu_lifetime$' --no-tests=error
+                      # Repeat the dialog to catch regressions in the SDL fork and ASan locking path.
+                      cmake --build build/linux-ime-asan \
+                          --target test_sdl_message_native --parallel 2
+                      python3 tools/test-linux-gui.py --driver x11 build/linux-ime-asan \
+                          -R '^sdl_message_native$' --repeat until-fail:20 --no-tests=error
+                  fi
+                  runuser -u tactik-ime -- python3 tools/test-linux-ime.py \
+                      --driver '${{ matrix.driver }}' \
+                      --executable build/linux-ime-asan/tactik_ime_acceptance \
+                      --output 'build/ci-ime/${{ matrix.driver }}-asan'
+
+            # Load the Weston GTK plugin and verify that LSan detects the deliberate leak.
+            - name: Test Weston GTK decorations with ASan UBSan and LSan
+              if: matrix.driver == 'wayland'
+              run: |
+                  python3 tools/build-linux-wayland-deps.py --sanitizers
+                  cmake --build build/linux-ime-asan --parallel 2 \
+                      --target sdl_editor_c sdl_editor_cpp demo_c demo_cpp \
+                      test_sdl_app_picker_popup
+                  # Exercise lifecycle, editor, demo and deferred popup-focus tests.
+                  TEST_FILTER='^(sdl_cpu_lifetime|sdl_editor_c_smoke|'
+                  TEST_FILTER="${TEST_FILTER}sdl_editor_cpp_smoke|sdl_main_demo_c_smoke|"
+                  TEST_FILTER="${TEST_FILTER}sdl_main_demo_cpp_smoke|sdl_app_picker_popup)$"
+                  python3 tools/test-linux-gui.py --driver wayland \
+                      --library-directory build/wayland-deps/sanitizer-prefix/lib \
+                      build/linux-ime-asan \
+                      -R "$TEST_FILTER"
+
+            # Relocate the SDK and build an independent consumer to detect embedded build paths.
+            - name: Install and test relocated C99 and C++14 SDL consumers
+              run: |
+                  python3 tools/check-doc-links.py .
+                  cmake --install build/linux-integration --prefix "$GITHUB_WORKSPACE/build/sdl-install"
+                  cmake -E copy_directory build/sdl-install build/sdl-relocated
+                  python3 tools/check-doc-links.py build/sdl-relocated/share/doc/TactikUI
+                  cmake -S build/sdl-relocated/share/doc/TactikUI/examples -B build/sdk-examples -G Ninja \
+                      -DCMAKE_BUILD_TYPE=Release \
+                      "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/sdl-relocated"
+                  cmake --build build/sdk-examples --parallel 2 --target demo_utf8 demo_cpp_utf8 example_gif_animation
+                  for component in sdl ui ui_cpp default; do
+                      cmake -S tests/sdl_consumer -B "build/sdl-consumer-$component" -G Ninja \
+                          -DCMAKE_BUILD_TYPE=Release \
+                          "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/sdl-relocated" \
+                          "-DTACTIK_CONSUMER_COMPONENT=$component" \
+                          -DTACTIK_CONSUMER_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+                      cmake --build "build/sdl-consumer-$component" --parallel 2
+                      python3 tools/test-linux-gui.py --driver '${{ matrix.driver }}' \
+                          "build/sdl-consumer-$component"
+                  done
+
+            # A core-only consumer of the full package must work without SDL or the text dependencies.
+            - name: Test the independent core from the SDL package
+              run: |
+                  cmake -S tests/core_consumer -B build/sdl-core-consumer -G Ninja \
+                      -DCMAKE_BUILD_TYPE=Release \
+                      "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/sdl-relocated" \
+                      -DCMAKE_DISABLE_FIND_PACKAGE_SDL3=TRUE \
+                      -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=TRUE
+                  cmake --build build/sdl-core-consumer --parallel 2
+                  ctest --test-dir build/sdl-core-consumer --output-on-failure --no-tests=error
+                  cmake -S tests/sdl_consumer/reject -B build/sdl-reject-dependency -G Ninja \
+                      "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/sdl-relocated" \
+                      -DTACTIK_REJECT_KIND=dependency
+                  cmake -S tests/sdl_consumer/reject -B build/sdl-reject-component -G Ninja \
+                      "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/sdl-relocated" \
+                      -DTACTIK_REJECT_KIND=component
+
+            - name: Upload integration diagnostics
+              if: always()
+              uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+              with:
+                  name: linux-integration-${{ matrix.driver }}-diagnostics
+                  path: |
+                      build/linux-integration/Testing/Temporary/
+                      build/sdl-consumer-*/Testing/Temporary/
+                      build/sdl-core-consumer/Testing/Temporary/
+                      build/ci-ime/
+                      build/wayland-deps/*.log
+                      build/wayland-deps/fontconfig-build/meson-logs/testlog.*
+                      build/wayland-deps/runtime-prefix/tactik-wayland-deps.json
+                      build/wayland-deps/sanitizer-prefix/tactik-wayland-deps.json
+                      build/linux-ime-asan/Testing/Temporary/
+                  if-no-files-found: warn
+                  retention-days: 14

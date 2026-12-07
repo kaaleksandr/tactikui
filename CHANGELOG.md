@@ -1,0 +1,17 @@
+# Changelog
+
+## Unreleased
+
+- Added the Tactical preset with light, dark and system modes.
+- Updated the color picker and the focus indicator. High contrast still uses a solid focus indicator with system colors.
+- Added Theme Designer, which previews and saves themes and exports C99 and C++14 source.
+- Added 43 focused component examples, plus gallery and application examples with recorded demonstrations.
+- Added an SDK guide and a CMake project for building public examples against an installed GUI package. Installed guides link to the SDK headers.
+
+## 0.2 SDK baseline
+
+- The Windows and Linux GUI uses SDL3 with a shared CPU renderer. The headless core remains separately installable.
+- CMake exposes `tactik::ui`, `tactik::ui_cpp` and `tactik::core`, with `tactik::sdl_app` available for SDL consumers.
+- The [SDL3 migration guide](docs/sdl3-migration.md) records changes to native handles, coordinate units, startup and the removed docking API.
+
+See the [release guide](docs/releasing.md) for the actual package version matching and how to record tested configurations.

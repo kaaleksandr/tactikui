@@ -1,0 +1,77 @@
+# Testing Tactik UI
+
+CTest covers the independent core, the SDL widget API, C and C++ consumers, the demos and rendering. GUI cases use actual SDL windows and compare pixels or events. The test corpus includes non-English text, combining marks, emoji, bidirectional text and IME composition. [Tests](../tests/portability) · [IME acceptance](ime-acceptance.md)
+
+## Windows
+
+Run the build wrapper in a Windows desktop session. It configures the compiler, builds, runs the test suite and checks executable imports and PE headers. Use a separate directory for each architecture.
+
+```console
+python tools/build-windows.py --architecture x86 --build-directory build/sdl-x86
+python tools/build-windows.py --architecture x64 --build-directory build/sdl-x64
+```
+
+For system accessibility, install the Python COM bindings and run the external UI Automation client against the form and the UTF-8 example from the same build.
+
+```console
+python -m pip install comtypes
+python tools/test-accessibility-windows.py --executable build/sdl-x86/demo_utf8.exe --form-executable build/sdl-x86/tests/portability/accessibility_form.exe
+```
+
+To test an installation on another Windows machine, create the runtime bundle in a new or empty directory. The target needs Python 3 (use Python 3.8 on Windows 7 SP1). The runner records the actual OS and results. PE inspection alone cannot establish Windows 7 runtime compatibility.
+
+```console
+python tools/prepare-runtime-bundle.py --architecture x86 --build-directory build/sdl-x86 --output-directory build/runtime-x86
+python build/runtime-x86/test-windows-runtime.py --architecture x86 --bundle-directory build/runtime-x86
+```
+
+## Linux
+
+The GUI runners start disposable display servers. On X11 they use Xvfb, xauth, xprop and Openbox. The Wayland runner also starts Weston and uses the separately built libdecor runtime. The workflow provides the package list and sanitizer configurations. [Linux CI](../.github/workflows/linux.yml) · [Wayland runtime](../third_party/libdecor/README.md)
+
+```sh
+cmake -S . -B build/sdl -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/sdl --parallel 4
+ctest --test-dir build/sdl -LE gui --output-on-failure --no-tests=error
+python3 tools/test-linux-gui.py --driver x11 build/sdl
+python3 tools/build-linux-wayland-deps.py
+python3 tools/test-linux-gui.py --driver wayland \
+    --library-directory build/wayland-deps/runtime-prefix/lib build/sdl
+```
+
+For the AT-SPI form, install python3-pyatspi and PyGObject, use the distribution's Python interpreter and run in a private D-Bus session.
+
+```sh
+GSETTINGS_BACKEND=memory dbus-run-session -- xvfb-run -a /usr/bin/python3 \
+    tools/test-accessibility-linux.py --openbox build/sdl/demo_utf8 \
+    build/sdl/tests/portability/accessibility_form
+```
+
+<a id="known-x11-accessibility-issue"></a>
+
+### X11 accessibility regression tests
+
+The choice tests move radio buttons between accessible groups. The modal test publishes windows in a different order from their creation. Both sequences previously aborted with AT-SPI enabled. Run them with `at-spi2-core` installed and accessibility enabled on a private session bus.
+
+```sh
+GSETTINGS_BACKEND=memory dbus-run-session -- sh -ec '
+    dbus-send --session --print-reply --dest=org.a11y.Bus /org/a11y/bus \
+        org.freedesktop.DBus.Properties.Set string:org.a11y.Status string:IsEnabled variant:boolean:true
+    exec python3 tools/test-linux-gui.py --driver x11 build/sdl \
+        -R "^sdl_app_(choice|choice_color|choice_bitmap|modal)$"
+'
+```
+
+## Capture a gallery page
+
+The demo smoke tests capture the application's own presented CPU surface. With `BUILD_TESTING=ON`, this script writes `demo_c.bmp` and `demo_cpp.bmp`.
+
+```console
+python tools/preview-demos.py --build-directory build/sdl-x86 --output-directory build/previews
+```
+
+To select a page of the C gallery, set `TACTIK_DEMO_CAPTURE_PAGE` to its zero-based index (0–26). For example, 12 selects Buttons. To capture a saved theme, run the C demo with `TACTIK_DEMO_SMOKE=1`, set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path and `TACTIK_DEMO_SETTINGS_PATH` to a settings file saved by the demo. CTest normally disables user settings for repeatability. [Gallery](components.md)
+
+## Interpreting results
+
+Headless core tests run without a display or the GUI dependencies. GUI smoke tests cover construction, input, rendering and shutdown. Test native dialogs, clipboard and focus in a desktop session. Exercise screen readers, mixed-DPI displays and real input methods on target systems before claiming support for those configurations. The Windows and Linux workflows also test installation into a separate prefix and build independent consumers. [Windows CI](../.github/workflows/windows.yml) · [Linux CI](../.github/workflows/linux.yml)

@@ -1,0 +1,9 @@
+## @file .gitignore
+## @brief Excludes build results and personal development tools settings from Git.
+/build/
+/out/
+*.user
+*.suo
+*.obj
+*.pdb
+__pycache__/

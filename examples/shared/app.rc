@@ -1,0 +1,12 @@
+/**
+ * @file app.rc
+ * @brief Embeds compatibility, permissions, and screen density descriptions into example programs.
+ * @note The resource type number 24 corresponds to RT_MANIFEST.
+ */
+1 24 "app.manifest"
+/* Source bytes are built-in for examples of loading without external files next to the program. */
+#ifndef TACTIK_DEMO_PORTABLE_ASSETS
+/* Large C/C++ demos use common arrays; the rest of the examples preserve RCDATA. */
+201 RCDATA "picture_sample.bmp"
+202 RCDATA "orbit.gif"
+#endif
