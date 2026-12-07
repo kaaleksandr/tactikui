@@ -1,4 +1,5 @@
 # Unicode data is stored bytes and SHA256 regardless of core.autocrlf.
 third_party/unicode/*.txt -text
+third_party/accesskit/*.patch text eol=lf
 tests/fonts/*.ttf -text
 examples/*/build.sh text eol=lf
