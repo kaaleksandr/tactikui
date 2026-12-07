@@ -193,7 +193,7 @@ static tkui_status pointer(scene *value, int target, tkui_sdl_event_type type)
 }
 
 /**
- * @brief Checks keyboard, capture, undo, disconnect, reentry and independent snapshots.
+ * @brief Checks keyboard and pointer input, including hover deadlines under both motion policies.
  * @param app A non-null, live application on its UI thread.
  * @return Nothing is returned; two windows are closed from their own callbacks.
  */
@@ -201,6 +201,7 @@ static void input_cases(tkui_app *app)
 {
     scene value;
     uint64_t deadline = UINT64_MAX;
+    int animate = app->state.animate_controls;
     create_scene(&value, app);
     CHECK(key(&value, TKUI_SDL_KEY_HOME, 0, 0) == TKUI_OK);
     CHECK(value.path->breadcrumb->current == 0 && value.calls == 0);
@@ -219,11 +220,17 @@ static void input_cases(tkui_app *app)
     CHECK(pointer(&value, 1, TKUI_SDL_EVENT_POINTER_DOWN) == TKUI_OK);
     CHECK(pointer(&value, 1, TKUI_SDL_EVENT_POINTER_UP) == TKUI_OK && value.calls == 2);
     CHECK(value.index == 1 && value.data == &value && strcmp(value.text, "Папка 🚀") == 0);
+    app->state.animate_controls = 0;
+    CHECK(pointer(&value, 1, TKUI_SDL_EVENT_POINTER_MOVE) == TKUI_OK);
+    CHECK(!tkui_sdl_app_breadcrumb_motion(value.path, tkui_sdl_ticks(), &deadline, 0));
+    CHECK(deadline == UINT64_MAX);
+    app->state.animate_controls = 1;
     CHECK(pointer(&value, 0, TKUI_SDL_EVENT_POINTER_MOVE) == TKUI_OK);
     CHECK(tkui_sdl_app_breadcrumb_motion(value.path, tkui_sdl_ticks(), &deadline, 0));
     CHECK(deadline != UINT64_MAX);
     tkui_set_enabled(value.path, 0);
     CHECK(!value.path->breadcrumb->motion_active && !value.path->state.pressed);
+    app->state.animate_controls = animate;
     CHECK(pointer(&value, 0, TKUI_SDL_EVENT_POINTER_DOWN) == TKUI_OK && value.calls == 2);
     tkui_set_enabled(value.path, 1);
     value.window->input.keyboard_active = 1;

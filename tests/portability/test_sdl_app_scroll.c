@@ -553,7 +553,7 @@ static void smooth(scene *value)
 }
 
 /**
- * @brief Checks the hover change on the last scroll frame without additional POINTER_MOVE.
+ * @brief Checks stationary pointer routing after immediate and animated scrolling.
  * @param value A live scene with a nested area at the beginning of the content, not NULL.
  * @return Returns nothing; a new hit is published before the scroll deadline disappears.
  */
@@ -654,7 +654,7 @@ static void validation(scene *value)
 }
 
 /**
- * @brief Creates a wide long form and runs real SDL backend checks.
+ * @brief Exercises scrolling and stationary pointer routing with and without animations.
  * @return Zero on success, one on violation of geometry, input, atomicity or possession.
  */
 int main(void)
@@ -707,6 +707,9 @@ int main(void)
     scaling(&value);
     clipping(&value);
     smooth(&value);
+    value.app->state.animate_controls = 0;
+    routing(&value);
+    value.app->state.animate_controls = 1;
     routing(&value);
     tkui_set_visible(value.window, 0);
     CHECK(!value.view->scroll.motion_x.duration && !value.view->scroll.motion_y.duration);

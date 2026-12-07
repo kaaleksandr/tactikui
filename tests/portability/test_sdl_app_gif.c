@@ -463,7 +463,7 @@ static void resources(scene *value)
 }
 
 /**
- * @brief Checks the public GIF, actual UI deadline and loaned frame release.
+ * @brief Checks public GIF playback, system motion policy in the event loop, and frame ownership.
  * @return 0 for success; 1 for API, frame, atomicity or TUI allocations balance violations.
  */
 int main(void)
@@ -572,9 +572,22 @@ int main(void)
         CHECK(tkui_app_run(value.app) == 0);
         SDL_WaitThread(thread, &thread_result);
         CHECK(!thread_result && value.pushed);
-        CHECK(!tkui_gif_animation_is_playing(value.animation) &&
-              value.animation->state.gif.completed_plays == 2 &&
-              tkui_gif_animation_get_frame_index(value.animation) == 1);
+        CHECK(!tkui_gif_animation_is_playing(value.animation));
+        if (value.app->state.animate_controls)
+        {
+            CHECK(value.animation->state.gif.completed_plays == 2);
+            CHECK(tkui_gif_animation_get_frame_index(value.animation) == 1);
+            CHECK(tkui_gif_animation_get_requested_playback_state(value.animation) ==
+                  TKUI_ANIMATION_STOPPED);
+        }
+        else
+        {
+            /* The public loop refreshes system preferences before processing GIF deadlines. */
+            CHECK(value.animation->state.gif.completed_plays == 0);
+            CHECK(tkui_gif_animation_get_frame_index(value.animation) == 0);
+            CHECK(tkui_gif_animation_get_requested_playback_state(value.animation) ==
+                  TKUI_ANIMATION_PLAYING);
+        }
     }
     CHECK(!value.events);
     load(&value, "gif-infinite.gif");

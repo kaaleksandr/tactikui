@@ -251,16 +251,20 @@ static void type(tkui_app *app, SDL_Window *owner, const char *text)
 }
 
 /**
- * @brief Checks the displayed UTF-8 text through the public getter.
+ * @brief Checks the public UTF-8 getter and reports both strings on a mismatch.
  * @param widget A live ComboBox, not NULL.
  * @param expected Expected short UTF-8 string, not NULL.
  * @return Returns nothing; error is treated without NDEBUG.
  */
 static void text_is(tkui_widget *widget, const char *expected)
 {
-    char text[128];
-    CHECK(tkui_get_text_utf8(widget, text, sizeof(text)) == strlen(expected) + 1);
-    CHECK(!strcmp(text, expected));
+    char text[128] = { 0 };
+    size_t bytes = tkui_get_text_utf8(widget, text, sizeof(text));
+    if (bytes != strlen(expected) + 1 || strcmp(text, expected))
+    {
+        fprintf(stderr, "Expected \"%s\", got \"%s\" (%zu bytes)\n", expected, text, bytes);
+        ++failures;
+    }
 }
 
 /**
@@ -350,7 +354,7 @@ static void test_validation_modes(tkui_window *window, tkui_widget *combo)
 }
 
 /**
- * @brief Checks editing, add-in, IME, insertion policies, and ComboBox rules.
+ * @brief Checks editing, IME, keyboard popup selection, insertion policies, and ComboBox rules.
  * @return Zero on success, otherwise one; releases the application and checks for leaks.
  */
 int main(void)
@@ -517,6 +521,8 @@ int main(void)
         key(app, owner, SDLK_ESCAPE);
         text_is(combo, "superseded");
     }
+    /* A native mouse move over the popup would select the row under the desktop cursor. */
+    SDL_SetEventEnabled(SDL_EVENT_MOUSE_MOTION, false);
     popup = open_popup(combo, owner);
     if (popup)
     {
@@ -524,6 +530,7 @@ int main(void)
         key(app, popup, SDLK_RETURN);
         text_is(combo, "Alpha");
     }
+    SDL_SetEventEnabled(SDL_EVENT_MOUSE_MOTION, true);
     CHECK(SDL_SyncWindow(owner));
     frame(app);
     tkui_focus(combo);

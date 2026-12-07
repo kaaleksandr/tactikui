@@ -183,7 +183,7 @@ static void input(tkui_app *app, SDL_Window *native, const char *text, int compo
 }
 
 /**
- * @brief Checks Unicode search, preedit, popup, disable and pass to session editor.
+ * @brief Checks Unicode search, preedit, keyboard popup selection, and editor focus.
  * @return Zero on success, otherwise one; all resources are released, baseline is checked.
  */
 int main(void)
@@ -234,6 +234,8 @@ int main(void)
     CHECK(tkui_combo_box_get_current_index(combo) == 2 && changes == 4);
     input(app, owner, "al", 0);
     CHECK(tkui_combo_box_get_current_index(combo) == 0 && changes == 5);
+    /* Keep desktop pointer movement from replacing the row selected by the search text. */
+    SDL_SetEventEnabled(SDL_EVENT_MOUSE_MOTION, false);
     popup = open_popup(combo, owner);
     if (popup)
     {
@@ -261,12 +263,12 @@ int main(void)
         CHECK(!SDL_TextInputActive(popup));
         CHECK(SDL_SyncWindow(popup));
         frame(app);
-        /* First we consider the pointer-event mapping; the forbidden TEXT does not change the highlight. */
         before = app->combo_popup->view->selected;
         input(app, popup, "ж", 0);
         CHECK(app->combo_popup->view->selected == before);
         key(app, popup, SDLK_ESCAPE);
     }
+    SDL_SetEventEnabled(SDL_EVENT_MOUSE_MOTION, true);
     CHECK(SDL_SyncWindow(owner));
     frame(app);
     tkui_focus(other);

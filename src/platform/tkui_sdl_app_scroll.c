@@ -90,15 +90,14 @@ static tkui_status scroll_place_content(tkui_window *window,
 #endif
 
 /**
- * @brief Atomically applies a target or axis and requests a redrawing of the ScrollView area.
+ * @brief Applies a scroll target or axis change and updates hit testing after layout.
  * @param node A live ScrollView under external lifetime guard or public check is not NULL.
  * @param axes Mask of allowed axes: 1 horizontal, 2 vertical.
  * @param x Requested horizontal physical position, limited by range.
  * @param y The requested vertical physical position, limited by the range.
  * @param animate A non-zero value allows the transition from the current drawing.
  * @return OK or error; failure to prepare preserves properties, geometry, and committed
- * resources. After publishing the axis change, a separate SDK error is possible when
- * negotiating input.
+ * resources. Input refresh can report an SDK error after the new geometry is committed.
  */
 static tkui_status scroll_apply(tkui_widget *node, int axes, int64_t x, int64_t y, int animate)
 {
@@ -109,6 +108,7 @@ static tkui_status scroll_apply(tkui_widget *node, int axes, int64_t x, int64_t 
     tkui_core_rect dirty = node->state.layout_bounds;
     tkui_sdl_app_sdk_guard guard;
     tkui_status status;
+    int placed = 0;
     uint32_t now = (uint32_t)tkui_sdl_ticks();
     int next_x = scroll_clamp(x, axes & 1 ? tkui_sdl_app_scroll_limit(node, 0) : 0);
     int next_y = scroll_clamp(y, axes & 2 ? tkui_sdl_app_scroll_limit(node, 1) : 0);
@@ -150,12 +150,14 @@ static tkui_status scroll_apply(tkui_widget *node, int axes, int64_t x, int64_t 
     else if (previous.axes != axes)
     {
         status = tkui_sdl_app_text_relayout_atomic(window);
+        placed = status == TKUI_OK;
     }
     else if (previous.dirty || previous.visual_x != node->scroll.visual_x ||
              previous.visual_y != node->scroll.visual_y || window->state.layout_pending)
     {
         node->scroll.dirty = 0;
         status = scroll_place_content(window, node, &dirty);
+        placed = status == TKUI_OK;
     }
     else
     {
@@ -170,9 +172,9 @@ static tkui_status scroll_apply(tkui_widget *node, int axes, int64_t x, int64_t 
     {
         /* Changing axes changes the positioning; normal positioning is limited to viewports and strips. */
         tkui_sdl_canvas_invalidate(window->canvas, previous.axes == axes ? &dirty : NULL);
-        if (previous.axes != axes && !window->state.update_depth)
+        if (placed)
         {
-            /* Explicit axes change undoes the capture of the disappeared strip until the next event. */
+            /* An immediate scroll has no later animation frame to update a stationary pointer. */
             status = tkui_sdl_app_refresh_input(window);
         }
     }

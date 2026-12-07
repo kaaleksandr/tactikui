@@ -762,24 +762,42 @@ static BOOL CALLBACK native_find_file_edit(HWND window, LPARAM context)
 }
 
 /**
- * @brief Writes the absolute path only in the field of the custom file dialog.
+ * @brief Checks the suggested file name and selects its absolute path in the dialog.
  * @param dialog Borrowed HWND from a tested custom file dialog; not NULL.
  * @param path The absolute Unicode path of the own fixture; not NULL, copied by the control.
- * @return S_OK when writing, E_PENDING until field is created, E_FAIL when message is failed.
+ * @return S_OK after editing, E_PENDING until the suggestion appears, or E_FAIL on message error.
  */
 static HRESULT native_set_file_value(HWND dialog, const wchar_t *path)
 {
     native_file_search search = { NULL, 0 };
+    wchar_t current[MAX_PATH];
+    const wchar_t *suggested, *name, *extension;
     DWORD_PTR ignored;
     EnumChildWindows(dialog, native_find_file_edit, (LPARAM)&search);
-    if (!search.edit)
+    if (!search.edit || !GetWindowTextW(search.edit, current, MAX_PATH))
     {
         return E_PENDING;
     }
-    return SendMessageTimeoutW(
-               search.edit, WM_SETTEXT, 0, (LPARAM)path, SMTO_ABORTIFHUNG, 1000, &ignored)
-               ? S_OK
-               : E_FAIL;
+
+    suggested = wcsrchr(current, L'\\');
+    suggested = suggested ? suggested + 1 : current;
+    name = wcsrchr(path, L'\\') + 1;
+    extension = wcsrchr(name, L'.');
+    /* The Shell may hide the registered extension in the editable suggestion. */
+    if (wcscmp(suggested, name) && !(extension && wcslen(suggested) == (size_t)(extension - name) &&
+                                     !wcsncmp(suggested, name, (size_t)(extension - name))))
+    {
+        return E_PENDING;
+    }
+
+    /* Replacing the selection also notifies the Shell that the user edited the file name. */
+    if (!SendMessageTimeoutW(search.edit, EM_SETSEL, 0, -1, SMTO_ABORTIFHUNG, 1000, &ignored) ||
+        !SendMessageTimeoutW(
+            search.edit, EM_REPLACESEL, FALSE, (LPARAM)path, SMTO_ABORTIFHUNG, 1000, &ignored))
+    {
+        return E_FAIL;
+    }
+    return S_OK;
 }
 
 /**
@@ -890,9 +908,33 @@ static void test_native(void)
 }
 
 /**
- * @brief Checks the selection of Unicode paths by both APIs through the actual SDK.
- * @return Returns nothing; creates and deletes only its own temporary fixtures. Save confirms
- *     the new name; Shell is allowed to override the home directory, the file is not written.
+ * @brief Reads the volume and file index of an existing test file or directory.
+ * @param path Borrowed, non-null Windows path to the fixture or selection.
+ * @param info Required output, valid only on success.
+ * @return Nonzero on success. The temporary handle is closed before returning.
+ */
+static int native_file_info(const wchar_t *path, BY_HANDLE_FILE_INFORMATION *info)
+{
+    HANDLE handle = CreateFileW(path,
+                                FILE_READ_ATTRIBUTES,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                NULL,
+                                OPEN_EXISTING,
+                                FILE_FLAG_BACKUP_SEMANTICS,
+                                NULL);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return 0;
+    }
+
+    BOOL success = GetFileInformationByHandle(handle, info);
+    CloseHandle(handle);
+    return success;
+}
+
+/**
+ * @brief Checks Unicode file and folder selection by both APIs against the temporary fixtures.
+ * @return Returns nothing. Save confirms a new file name without writing the file.
  */
 static void test_native_selection(void)
 {
@@ -959,13 +1001,14 @@ static void test_native_selection(void)
             const wchar_t *expected = mode == TKUI_FILE_DIALOG_OPEN   ? path
                                       : mode == TKUI_FILE_DIALOG_SAVE ? save_path
                                                                       : directory;
-            char expected_utf8[MAX_PATH * 4];
+            wchar_t converted[MAX_PATH];
+            const wchar_t *actual = NULL;
             native_case value = { wide_title,
                                   owner_handle,
                                   NULL,
                                   1,
                                   mode == TKUI_FILE_DIALOG_FOLDER ? directory : NULL,
-                                  mode == TKUI_FILE_DIALOG_OPEN ? expected : NULL };
+                                  mode == TKUI_FILE_DIALOG_FOLDER ? NULL : expected };
             SDL_Thread *answer;
             int answered = 1;
             snprintf(title,
@@ -975,7 +1018,6 @@ static void test_native_selection(void)
                      classic,
                      mode);
             CHECK(tkui_utf8_to_wide(title, wide_title, 128));
-            CHECK(tkui_wide_to_utf8(expected, expected_utf8, sizeof(expected_utf8)));
             options.mode = wide_options.mode = (tkui_file_dialog_mode)mode;
             options.title = title;
             wide_options.title = wide_title;
@@ -1000,34 +1042,38 @@ static void test_native_selection(void)
             SDL_WaitThread(answer, &answered);
             CHECK(!answered && tkui_app_last_status(application) == TKUI_OK);
             CHECK(classic ? wide_selected.path_count == 1 : selected.path_count == 1);
-            if (mode == TKUI_FILE_DIALOG_SAVE)
+            if (classic && wide_selected.path_count == 1 && wide_selected.paths)
             {
-                wchar_t actual[MAX_PATH] = { 0 };
-                const wchar_t *name;
-                /* lpstrInitialDir — Shell hint; check the name and absoluteness of the result. */
-                if (classic)
+                actual = wide_selected.paths[0];
+            }
+            else if (!classic && selected.path_count == 1 && selected.paths)
+            {
+                size_t units = tkui_utf8_to_wide(selected.paths[0], converted, MAX_PATH);
+                if (units && units <= MAX_PATH)
                 {
-                    CHECK(wide_selected.paths && wcslen(wide_selected.paths[0]) < MAX_PATH);
-                    if (wide_selected.paths && wcslen(wide_selected.paths[0]) < MAX_PATH)
-                    {
-                        memcpy(actual,
-                               wide_selected.paths[0],
-                               (wcslen(wide_selected.paths[0]) + 1) * sizeof(wchar_t));
-                    }
+                    actual = converted;
+                }
+            }
+            CHECK(actual);
+            if (actual)
+            {
+                CHECK((actual[0] && actual[1] == L':' && actual[2] == L'\\') ||
+                      (actual[0] == L'\\' && actual[1] == L'\\'));
+                if (mode == TKUI_FILE_DIALOG_SAVE)
+                {
+                    const wchar_t *name = wcsrchr(actual, L'\\');
+                    CHECK(name && !wcscmp(name, wcsrchr(save_path, L'\\')));
                 }
                 else
                 {
-                    CHECK(selected.paths && tkui_utf8_to_wide(selected.paths[0], actual, MAX_PATH));
+                    /* The Shell may expand a short name in the temporary directory path. */
+                    BY_HANDLE_FILE_INFORMATION fixture_info, selected_info;
+                    CHECK(native_file_info(expected, &fixture_info) &&
+                          native_file_info(actual, &selected_info) &&
+                          fixture_info.dwVolumeSerialNumber == selected_info.dwVolumeSerialNumber &&
+                          fixture_info.nFileIndexHigh == selected_info.nFileIndexHigh &&
+                          fixture_info.nFileIndexLow == selected_info.nFileIndexLow);
                 }
-                name = wcsrchr(actual, L'\\');
-                CHECK(name && !wcscmp(name, wcsrchr(save_path, L'\\')));
-                CHECK((actual[0] && actual[1] == L':' && actual[2] == L'\\') ||
-                      (actual[0] == L'\\' && actual[1] == L'\\'));
-            }
-            else
-            {
-                CHECK(classic ? wide_selected.paths && !wcscmp(wide_selected.paths[0], expected)
-                              : selected.paths && !strcmp(selected.paths[0], expected_utf8));
             }
             CHECK(GetFileAttributesW(save_path) == INVALID_FILE_ATTRIBUTES);
             tkui_file_selection_clear(&wide_selected);
