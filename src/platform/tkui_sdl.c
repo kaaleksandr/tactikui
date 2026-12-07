@@ -39,6 +39,7 @@ struct tkui_sdl_window
 
 /** @brief The state is only available to the main thread; SDL has its own synchronization. */
 static unsigned tkui_sdl_references;
+static int tkui_sdl_owns_framebuffer_hint;
 static SDL_ThreadID tkui_sdl_thread;
 static tkui_sdl_window *tkui_sdl_windows;
 /** @brief Only the waiting UI thread is provided by the handler to the Windows system loop. */
@@ -327,11 +328,11 @@ static char *tkui_sdl_copy_text(const char *text)
 }
 
 /**
- * @brief Acquires a link to SDL video, while maintaining the initialization of foreign subsystems.
- * @return OK either THREAD, PLATFORM or MEMORY. The optional X11/XCB bridge is loaded only for
- *     X11; its absence does not prevent local window input. If no host configuration is
- *     specified, the custom composition drawing is declared; the explicit hint is retained, the
- *     default candidate window remains with the IME.
+ * @brief Acquire SDL video and prefer the native framebuffer for X11 CPU surfaces.
+ * @details Honor host hints for framebuffer acceleration and IME composition. Acquire the
+ * optional X11/XCB bridge on X11. Local window input also works without the bridge.
+ * @return OK on success, THREAD off the main thread, PLATFORM on video initialization failure,
+ * or MEMORY on reference overflow or failure to initialize hints or the settings event.
  */
 tkui_sdl_status tkui_sdl_initialize(void)
 {
@@ -359,6 +360,18 @@ tkui_sdl_status tkui_sdl_initialize(void)
         {
             return TKUI_SDL_PLATFORM;
         }
+        /* Creating the GL texture renderer can recreate an X11 window on its first paint.
+         * Keep the mapped window, keyboard focus and modal relationships across that paint. */
+        if (!strcmp(SDL_GetCurrentVideoDriver(), "x11") &&
+            !SDL_GetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION))
+        {
+            if (!SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0", SDL_HINT_DEFAULT))
+            {
+                SDL_QuitSubSystem(SDL_INIT_VIDEO);
+                return TKUI_SDL_MEMORY;
+            }
+            tkui_sdl_owns_framebuffer_hint = 1;
+        }
 #ifdef _WIN32
         tkui_sdl_settings_event = SDL_RegisterEvents(1);
         if (!tkui_sdl_settings_event)
@@ -385,8 +398,9 @@ tkui_sdl_status tkui_sdl_initialize(void)
 }
 
 /**
- * @brief Releases the link, form cursor and optional XCB bridge at the last shutdown.
- * @return OK either BUSY, THREAD or NOT_INITIALIZED.
+ * @brief Release the video reference, owned framebuffer hint, cursors and optional XCB bridge
+ * at the last shutdown.
+ * @return OK on success, or BUSY, THREAD or NOT_INITIALIZED on failure.
  */
 tkui_sdl_status tkui_sdl_shutdown(void)
 {
@@ -420,6 +434,16 @@ tkui_sdl_status tkui_sdl_shutdown(void)
             tkui_sdl_xcb_bridge = NULL;
         }
 #endif
+        if (tkui_sdl_owns_framebuffer_hint)
+        {
+            const char *hint = SDL_GetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION);
+            if (hint && !strcmp(hint, "0"))
+            {
+                /* A higher-priority host setting made during the session takes precedence. */
+                SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, NULL, SDL_HINT_DEFAULT);
+            }
+            tkui_sdl_owns_framebuffer_hint = 0;
+        }
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         tkui_sdl_thread = 0;
     }

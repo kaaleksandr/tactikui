@@ -1138,21 +1138,25 @@ static void test_modal_poll(tkui_sdl_window *owner, SDL_Window *native)
 }
 
 /**
- * @brief Checks the priority of explicit composition UI configuration before creating service windows.
- * @return Nothing; releases the video reference and returns a hint to the test environment value.
+ * @brief Verify that a host can select its own IME UI and framebuffer before video initialization.
+ * @return No return value. Releases the video reference and resets the test hints.
  */
-static void test_ime_hint(void)
+static void test_host_hints(void)
 {
     CHECK(SDL_SetHintWithPriority(SDL_HINT_IME_IMPLEMENTED_UI, "candidates", SDL_HINT_OVERRIDE));
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION, "1", SDL_HINT_OVERRIDE));
     CHECK(tkui_sdl_initialize() == TKUI_SDL_OK);
     CHECK(SDL_GetHint(SDL_HINT_IME_IMPLEMENTED_UI) &&
           strcmp(SDL_GetHint(SDL_HINT_IME_IMPLEMENTED_UI), "candidates") == 0);
+    CHECK(SDL_GetHintBoolean(SDL_HINT_FRAMEBUFFER_ACCELERATION, false));
     CHECK(tkui_sdl_shutdown() == TKUI_SDL_OK);
+    CHECK(SDL_GetHintBoolean(SDL_HINT_FRAMEBUFFER_ACCELERATION, false));
+    SDL_ResetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION);
     SDL_ResetHint(SDL_HINT_IME_IMPLEMENTED_UI);
 }
 
 /**
- * @brief Checks the service, default composition UI and host priority, and closes all windows.
+ * @brief Check window services, framebuffer and IME defaults, and host hint ownership.
  * @return 0 for success; 1 for error or no working graphical session.
  */
 int main(void)
@@ -1162,10 +1166,12 @@ int main(void)
     SDL_Thread *thread;
     tkui_sdl_event event = { 0 };
     int thread_result = 1;
+    int framebuffer_unset;
     uint64_t before;
     SDL_SetMainReady();
     /* The test link itself should not disappear when the video service is finished. */
     CHECK(SDL_InitSubSystem(SDL_INIT_EVENTS));
+    framebuffer_unset = SDL_GetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION) == NULL;
     CHECK(tkui_sdl_initialize() == TKUI_SDL_OK);
     if (!SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "SDL_IME_IMPLEMENTED_UI"))
     {
@@ -1176,6 +1182,10 @@ int main(void)
     {
         SDL_QuitSubSystem(SDL_INIT_EVENTS);
         return 1;
+    }
+    if (framebuffer_unset && !strcmp(SDL_GetCurrentVideoDriver(), "x11"))
+    {
+        CHECK(!SDL_GetHintBoolean(SDL_HINT_FRAMEBUFFER_ACCELERATION, true));
     }
     CHECK(tkui_sdl_initialize() == TKUI_SDL_OK);
     CHECK(tkui_sdl_window_create("\xc0\xaf", 160, 96, 0, &invalid) == TKUI_SDL_ARGUMENT);
@@ -1235,7 +1245,11 @@ int main(void)
     CHECK(tkui_sdl_shutdown() == TKUI_SDL_OK);
     CHECK(tkui_sdl_shutdown() == TKUI_SDL_NOT_INITIALIZED);
     CHECK(SDL_WasInit(SDL_INIT_EVENTS) == SDL_INIT_EVENTS);
-    test_ime_hint();
+    if (framebuffer_unset)
+    {
+        CHECK(!SDL_GetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION));
+    }
+    test_host_hints();
     SDL_QuitSubSystem(SDL_INIT_EVENTS);
     tkui_sdl_event_clear(&event);
     if (!failures)

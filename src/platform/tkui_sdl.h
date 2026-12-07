@@ -209,9 +209,10 @@ typedef struct tkui_sdl_event
 } tkui_sdl_event;
 
 /**
- * @brief Obtains a link to the video service; does not terminate external SDL subsystems.
- * @note The application uses SDL_main or calls SDL_SetMainReady before the first initialization.
- * @return OK if successful; THREAD, PLATFORM or MEMORY if initialization failed.
+ * @brief Acquire a reference to the SDL video service.
+ * @note Use SDL_main or call SDL_SetMainReady before the first initialization. On X11,
+ * Tactik UI selects the native CPU framebuffer unless the host sets SDL_FRAMEBUFFER_ACCELERATION.
+ * @return OK on success, or THREAD, PLATFORM or MEMORY on failure.
  */
 tkui_sdl_status tkui_sdl_initialize(void);
 
