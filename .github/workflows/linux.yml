@@ -174,17 +174,22 @@ jobs:
                       '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
                   cmake --build build/linux-ime-asan \
                       --target tactik_ime_acceptance test_sdl_cpu_lifetime --parallel 2
+                  # Give SDL a session bus so libdbus does not enter its leaking autolaunch path.
                   if [ '${{ matrix.driver }}' = wayland ]; then
-                      runuser -u tactik-ime -- python3 tools/probe-linux-sdl-lifetime.py \
+                      runuser -u tactik-ime -- dbus-run-session -- \
+                          python3 tools/probe-linux-sdl-lifetime.py \
                           --executable build/linux-ime-asan/tests/portability/test_sdl_cpu_lifetime \
                           --cycles 10 --output build/ci-ime/wayland-lifetime-asan
                   else
-                      python3 tools/test-linux-gui.py --driver x11 build/linux-ime-asan \
+                      # The SDL-only probe bypasses Tactik's native X11 framebuffer selection.
+                      SDL_FRAMEBUFFER_ACCELERATION=0 dbus-run-session -- \
+                          python3 tools/test-linux-gui.py --driver x11 build/linux-ime-asan \
                           -R '^sdl_cpu_lifetime$' --no-tests=error
                       # Repeat the dialog to catch regressions in the SDL fork and ASan locking path.
                       cmake --build build/linux-ime-asan \
                           --target test_sdl_message_native --parallel 2
-                      python3 tools/test-linux-gui.py --driver x11 build/linux-ime-asan \
+                      dbus-run-session -- \
+                          python3 tools/test-linux-gui.py --driver x11 build/linux-ime-asan \
                           -R '^sdl_message_native$' --repeat until-fail:20 --no-tests=error
                   fi
                   runuser -u tactik-ime -- python3 tools/test-linux-ime.py \
@@ -204,7 +209,7 @@ jobs:
                   TEST_FILTER='^(sdl_cpu_lifetime|sdl_editor_c_smoke|'
                   TEST_FILTER="${TEST_FILTER}sdl_editor_cpp_smoke|sdl_main_demo_c_smoke|"
                   TEST_FILTER="${TEST_FILTER}sdl_main_demo_cpp_smoke|sdl_app_picker_popup)$"
-                  python3 tools/test-linux-gui.py --driver wayland \
+                  dbus-run-session -- python3 tools/test-linux-gui.py --driver wayland \
                       --library-directory build/wayland-deps/sanitizer-prefix/lib \
                       build/linux-ime-asan \
                       -R "$TEST_FILTER"
