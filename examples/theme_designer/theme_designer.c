@@ -82,6 +82,7 @@ static void refresh_source(designer *view)
 static void refresh(designer *view)
 {
     char caption[160];
+    char font_caption[sizeof("Font: ") - 1 + sizeof(view->theme.font_family)];
     int index;
     view->syncing = 1;
     for (index = 0; index < THEME_COLOR_COUNT; ++index)
@@ -108,8 +109,8 @@ static void refresh(designer *view)
             tkui_number_box_set_value(view->numbers[index], value);
         }
     }
-    snprintf(caption, sizeof(caption), "Font: %s", view->theme.font_family);
-    tkui_set_text_utf8(view->font, caption);
+    snprintf(font_caption, sizeof(font_caption), "Font: %s", view->theme.font_family);
+    tkui_set_text_utf8(view->font, font_caption);
     snprintf(caption,
              sizeof(caption),
              "Contrast  %.1f text  /  %.1f accent text  /  %.1f input edge",
