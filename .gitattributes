@@ -3,3 +3,4 @@ third_party/unicode/*.txt -text
 third_party/accesskit/*.patch text eol=lf
 tests/fonts/*.ttf -text
 examples/*/build.sh text eol=lf
+cmake/TactikVersion.cmake export-subst

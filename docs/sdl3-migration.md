@@ -14,7 +14,7 @@ The current GUI uses SDL3 on Windows and Linux. Start from a fresh build directo
 
 ## CMake and entry points
 
-`find_package(TactikUI 0.2 CONFIG REQUIRED)` provides `tactik::ui` for C and `tactik::ui_cpp` for C++14. Existing consumers can request `COMPONENTS sdl` and link `tactik::sdl_app`. Use `COMPONENTS core` for the display-independent library. The old `TACTIK_BUILD_NATIVE_UI=ON` setting produces a configuration error. On Windows, match the SDK architecture, CRT and build configuration.
+`find_package(TactikUI CONFIG REQUIRED)` provides `tactik::ui` for C and `tactik::ui_cpp` for C++14. Existing consumers can request `COMPONENTS sdl` and link `tactik::sdl_app`. Use `COMPONENTS core` for the display-independent library. The old `TACTIK_BUILD_NATIVE_UI=ON` setting produces a configuration error. On Windows, match the SDK architecture, CRT and build configuration.
 
 Use `tkui_window_create_utf8`, create child controls, register callbacks, show the window and enter `tkui_app_run`. Keep calls on the UI thread. Window/input handling, the clipboard and native dialog services are provided by the backend. [C tutorial](tutorial-c.md) · [C++ tutorial](tutorial-cpp.md)
 

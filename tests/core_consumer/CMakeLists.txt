@@ -13,6 +13,11 @@ endif()
 
 add_executable(tactik_core_consumer_c main.c)
 target_link_libraries(tactik_core_consumer_c PRIVATE tactik::core)
+target_compile_definitions(tactik_core_consumer_c PRIVATE
+    TACTIK_EXPECTED_VERSION="${TactikUI_VERSION}"
+    TACTIK_EXPECTED_MAJOR=${TactikUI_VERSION_MAJOR}
+    TACTIK_EXPECTED_MINOR=${TactikUI_VERSION_MINOR}
+    TACTIK_EXPECTED_PATCH=${TactikUI_VERSION_PATCH})
 set_target_properties(tactik_core_consumer_c PROPERTIES
     C_STANDARD 99
     C_STANDARD_REQUIRED ON

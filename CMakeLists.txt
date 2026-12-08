@@ -2,7 +2,9 @@
 ## @brief Library configuration, examples and tests on C99/C++14 with a normal CRT.
 ## @note SDL GUI is enabled by default; independent kernel is selected via TACTIK_BUILD_GUI=OFF.
 cmake_minimum_required(VERSION 3.20)
-project(TactikUI VERSION 0.2.0 LANGUAGES C)
+include(cmake/TactikVersion.cmake)
+tactik_get_project_version(tactik_version)
+project(TactikUI VERSION "${tactik_version}" LANGUAGES C)
 
 option(TACTIK_BUILD_GUI "Build the complete SDL GUI backend by default" ON)
 option(TACTIK_BUILD_EXAMPLES "Build the C99 and C++14 examples" ON)
@@ -107,6 +109,8 @@ install(DIRECTORY src/core/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/tactik/core
     FILES_MATCHING PATTERN "*.h" PATTERN "*_internal.h" EXCLUDE)
 install(FILES src/tkui_image_decode.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/tactik/core")
 install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+install(FILES "${TACTIK_CORE_GENERATED_INCLUDE}/tactik/version.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/tactik")
 include(cmake/TactikDocumentation.cmake)
 install(FILES third_party/stb/LICENSE
     DESTINATION "${CMAKE_INSTALL_DOCDIR}/third_party/stb")

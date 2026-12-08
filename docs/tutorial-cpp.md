@@ -13,7 +13,7 @@ Save this `CMakeLists.txt` alongside `main.cpp`.
 ```cmake
 cmake_minimum_required(VERSION 3.20)
 project(first_form_cpp LANGUAGES C CXX)
-find_package(TactikUI 0.2 CONFIG REQUIRED)
+find_package(TactikUI CONFIG REQUIRED)
 add_executable(first_form_cpp main.cpp)
 target_link_libraries(first_form_cpp PRIVATE tactik::ui_cpp)
 if(MSVC)

@@ -100,7 +100,7 @@ For a first application, save the UTF-8 form source as `main.cpp` and add the fo
 ```cmake
 cmake_minimum_required(VERSION 3.20)
 project(my_app LANGUAGES C CXX)
-find_package(TactikUI 0.2 CONFIG REQUIRED COMPONENTS ui_cpp)
+find_package(TactikUI CONFIG REQUIRED COMPONENTS ui_cpp)
 add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE tactik::ui_cpp)
 if(MSVC)

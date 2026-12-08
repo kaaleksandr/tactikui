@@ -8,6 +8,8 @@ option(TACTIK_WARNINGS_AS_ERRORS "Treat project compiler warnings as errors" ON)
 # The public header paths are the same when you add_subdirectory and after you install the package.
 # configure_file keeps track of the sources and updates the copies on the next build.
 set(TACTIK_CORE_GENERATED_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+configure_file("${CMAKE_CURRENT_LIST_DIR}/version.h.in"
+    "${TACTIK_CORE_GENERATED_INCLUDE}/tactik/version.h" @ONLY)
 set(tactik_core_headers
     core/tkui_date.h
     core/tkui_datetime_model.h

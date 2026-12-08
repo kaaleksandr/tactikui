@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(TactikUIExamples LANGUAGES C CXX)
 
-find_package(TactikUI 0.2 CONFIG REQUIRED COMPONENTS ui ui_cpp)
+find_package(TactikUI CONFIG REQUIRED COMPONENTS ui ui_cpp)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)

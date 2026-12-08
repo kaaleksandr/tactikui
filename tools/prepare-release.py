@@ -30,7 +30,7 @@ def release_target(cache):
 
 
 def main():
-    """Archive the selected build in a fresh staging prefix. Exit on error and return nothing."""
+    """Archive a build with a canonical numeric version. Exit on error and return nothing."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_directory", type=Path, help="Completed Release build directory")
     parser.add_argument("--tag", help="Require this vX.Y.Z tag to match the built SDK")
@@ -47,7 +47,7 @@ def main():
             or cache.get("TACTIK_INSTALL_SDL") != "ON"):
         parser.error("Expected a complete TactikUI GUI build configured for Release.")
     version = cache.get("CMAKE_PROJECT_VERSION", "")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
         parser.error(f"Invalid CMake project version: {version}")
     if args.tag is not None and args.tag != f"v{version}":
         parser.error(f"Tag {args.tag!r} does not match SDK version {version}.")

@@ -8,12 +8,17 @@ cmake --install build/sdl --prefix /absolute/path/to/sdk
 
 In the consumer, enable C99 for C code or use the C++14 target for C++. Enable both C and C++ in a GUI consumer's CMake project so CMake can link the complete stack.
 
+Include `<tactik/version.h>` to read the SDK version in C or C++. The numeric macros
+`TKUI_VERSION_MAJOR`, `TKUI_VERSION_MINOR` and `TKUI_VERSION_PATCH` are available in
+preprocessor conditions. For a release tagged `v0.2.1`, `TKUI_VERSION_STRING` is
+`"0.2.1"` and `TKUI_VERSION_TAG` is `"v0.2.1"`.
+
 | What the consumer needs | Package request | Link target |
 | --- | --- | --- |
-| Standard GUI in C | `find_package(TactikUI 0.2 CONFIG REQUIRED COMPONENTS ui)` | `tactik::ui` |
-| Standard GUI in C++ | `find_package(TactikUI 0.2 CONFIG REQUIRED COMPONENTS ui_cpp)` | `tactik::ui_cpp` |
-| Existing SDL consumer | `find_package(TactikUI 0.2 CONFIG REQUIRED COMPONENTS sdl)` | `tactik::sdl_app` |
-| Display-independent library | `find_package(TactikUI 0.2 CONFIG REQUIRED COMPONENTS core)` | `tactik::core` |
+| Standard GUI in C | `find_package(TactikUI CONFIG REQUIRED COMPONENTS ui)` | `tactik::ui` |
+| Standard GUI in C++ | `find_package(TactikUI CONFIG REQUIRED COMPONENTS ui_cpp)` | `tactik::ui_cpp` |
+| Existing SDL consumer | `find_package(TactikUI CONFIG REQUIRED COMPONENTS sdl)` | `tactik::sdl_app` |
+| Display-independent library | `find_package(TactikUI CONFIG REQUIRED COMPONENTS core)` | `tactik::core` |
 
 A request without components selects the standard C GUI. Point `CMAKE_PREFIX_PATH` to the SDK prefix. On Windows use a Visual Studio developer prompt for the SDK architecture. Match the configuration and static CRT used by the standard wrapper. Set `CMAKE_MSVC_RUNTIME_LIBRARY` to `MultiThreaded` for Release and `MultiThreadedDebug` for Debug. On Linux the GUI consumer resolves system development libraries through pkg-config. [Platform requirements](platforms.md) · [First C form](tutorial-c.md) · [First C++ form](tutorial-cpp.md)
 

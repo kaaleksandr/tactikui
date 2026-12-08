@@ -1,0 +1,19 @@
+/**
+ * @file version.h
+ * @brief Identifies the version of the Tactik UI SDK used to compile an application.
+ */
+#ifndef TACTIK_VERSION_H
+#define TACTIK_VERSION_H
+
+/** @brief Major version number. */
+#define TKUI_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+/** @brief Minor version number. */
+#define TKUI_VERSION_MINOR @PROJECT_VERSION_MINOR@
+/** @brief Patch version number. */
+#define TKUI_VERSION_PATCH @PROJECT_VERSION_PATCH@
+/** @brief NUL-terminated SDK version in X.Y.Z format. */
+#define TKUI_VERSION_STRING "@PROJECT_VERSION@"
+/** @brief NUL-terminated SDK tag in vX.Y.Z format. */
+#define TKUI_VERSION_TAG "v@PROJECT_VERSION@"
+
+#endif

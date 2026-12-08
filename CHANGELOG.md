@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Release tags now set the SDK package version and generate the public `<tactik/version.h>` header.
 - Added the Tactical preset with light, dark and system modes.
 - Updated the color picker and the focus indicator. High contrast still uses a solid focus indicator with system colors.
 - Added Theme Designer, which previews and saves themes and exports C99 and C++14 source.

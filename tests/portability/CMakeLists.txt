@@ -1,7 +1,9 @@
 ## @file CMakeLists.txt
 ## @brief Common kernel checks and explicitly enabled SDL/text services.
 cmake_minimum_required(VERSION 3.20)
-project(TactikPortability LANGUAGES C)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/TactikVersion.cmake")
+tactik_get_project_version(tactik_version)
+project(TactikPortability VERSION "${tactik_version}" LANGUAGES C)
 include(CTest)
 
 set(CMAKE_C_STANDARD 99)

@@ -17,16 +17,15 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <tactik/version.h>
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
-#define TKUI_VERSION_MAJOR 0 /**< Library major version. */
-#define TKUI_VERSION_MINOR 2 /**< Library minor version. */
-#define TKUI_AUTO (-1)       /**< Size to content along the layout axis. */
-#define TKUI_FILL (-2)       /**< Share of remaining space along the layout axis. */
+#define TKUI_AUTO (-1) /**< Size to content along the layout axis. */
+#define TKUI_FILL (-2) /**< Share of remaining space along the layout axis. */
 #define TKUI_FONT_FAMILY_CAPACITY                                                                  \
     64 /**< The number of wchar_t elements for the font name, including zero. */
 #define TKUI_WIDGET_ID_NONE ((tkui_widget_id)0) /**< Missing component identifier. */

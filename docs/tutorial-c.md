@@ -15,7 +15,7 @@ Create a directory named `first-form`. Copy the complete example to `first-form/
 ```cmake
 cmake_minimum_required(VERSION 3.20)
 project(first_form LANGUAGES C CXX)
-find_package(TactikUI 0.2 CONFIG REQUIRED)
+find_package(TactikUI CONFIG REQUIRED)
 add_executable(first_form main.c)
 set_target_properties(first_form PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED YES)
 target_link_libraries(first_form PRIVATE tactik::ui)

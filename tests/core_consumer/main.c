@@ -3,6 +3,7 @@
  * @brief Checks the headers and linking of all modules of the installed kernel in C99 without display.
  */
 #include <tactik/core/tkui_image_decode.h>
+#include <tactik/version.h>
 #include <tactik/core/tkui_gif_clock.h>
 #include <tactik/core/tkui_number_model.h>
 #include <tactik/core/tkui_list_model.h>
@@ -323,8 +324,8 @@ static tkui_status compare_parity(void *context, int left, int right, int *resul
 }
 
 /**
- * @brief Checks the installed core, including model, selection, sorting and TreeView projection.
- * @return 0 on success; 1 also indicates a constraint/button view error; 1..7 are themes,
+ * @brief Checks the installed version, core models, selection, sorting and TreeView projection.
+ * @return 0 on success; 1 also indicates a version or constraint/button view error; 1..7 are themes,
  * layout, tree, lifetime, motion, Unicode, or decoder errors respectively; 8 indicates a state,
  * focus, pointer, or event error; 9 is a mark model or CPU rendering error.
  */
@@ -347,6 +348,15 @@ int main(void)
     tkui_decoded_gif *gif = NULL;
     int first, second, offset, width = 7, height = 9;
     size_t boundaries[3];
+
+    if (TKUI_VERSION_MAJOR != TACTIK_EXPECTED_MAJOR ||
+        TKUI_VERSION_MINOR != TACTIK_EXPECTED_MINOR ||
+        TKUI_VERSION_PATCH != TACTIK_EXPECTED_PATCH ||
+        strcmp(TKUI_VERSION_STRING, TACTIK_EXPECTED_VERSION) != 0 ||
+        strcmp(TKUI_VERSION_TAG, "v" TACTIK_EXPECTED_VERSION) != 0)
+    {
+        return 1;
+    }
 
     /* The installed color renderer is available in C99 without a window and text stack. */
     {

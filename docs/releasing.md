@@ -1,6 +1,6 @@
 # Release and compatibility
 
-The version in the root CMake project is the SDK package version. CMake's `SameMinorVersion` check accepts an installed version in the requested major and minor series when its version is at least the requested one. This check compares versions. The project currently makes no separate cross-release ABI stability guarantee. Treat an SDK upgrade as a rebuild of the application and its C++ wrapper, and rerun the application's integration tests.
+The release tag `vMAJOR.MINOR.PATCH` sets the version of the SDK archives, the installed CMake package and the public `<tactik/version.h>` header. Each component is a decimal number with no leading zeros. CMake's `SameMinorVersion` check accepts an installed version in the requested major and minor series when its version is at least the requested one. This check compares versions. The project currently makes no separate cross-release ABI stability guarantee. Treat an SDK upgrade as a rebuild of the application and its C++ wrapper, and rerun the application's integration tests.
 
 The public interface lives in the installed `include/tactik` headers. The C++ facade is header-only and calls the C ABI. On Windows, match architecture, build configuration and CRT with the library. Source-tree internals, including backend headers used by some demos, can change independently of the public interface. [SDK targets](sdk.md) · [Architecture](../ARCHITECTURE.md)
 
@@ -10,19 +10,26 @@ From the checkout, run `python tools/check-doc-links.py .` for the source guides
 
 ## Publish a tagged SDK
 
-Commit the release version and changelog, then tag that commit. For example, for CMake version
-`0.2.0`, run these commands from the release checkout.
+Commit the release changes and changelog, then tag that commit. For example, to release
+`0.2.1`, run these commands from the release checkout. CMake generates the version header
+when configuring the build.
 
 ```sh
-git tag -a v0.2.0 -m "Tactik UI 0.2.0"
-git push origin v0.2.0
+git tag -a v0.2.1 -m "Tactik UI 0.2.1"
+git push origin v0.2.1
 ```
 
 The tag starts the Linux and Windows validation workflows. Once both pass, GitHub Actions
 publishes the Debian 13 x86-64 SDK as a `.tar.gz` and the Windows x86 and x64 SDKs as
 `.zip` files, along with `SHA256SUMS.txt` and generated release notes. The publish job uses
-the repository's `GITHUB_TOKEN` with `contents: write`. Each archive extracts to a single
+the repository's `GITHUB_TOKEN` with `contents: write` to create the GitHub Release.
+Leave creation of the release entry to this job. Each archive extracts to a single
 directory that can be used as `CMAKE_PREFIX_PATH`. [Release workflow](../.github/workflows/release.yml) · [SDK usage and dependencies](sdk.md)
+
+In a Git checkout, CMake uses the nearest reachable release tag. A source archive made with
+`git archive` records the release tags on the archived commit. If no tag information is
+available, CMake uses `0.0.0`. To select a specific tag for a source distribution, pass it
+at configure time, for example `-DTACTIK_RELEASE_TAG=v0.2.1`.
 
 ## Prepare and upload from a checkout
 
@@ -33,13 +40,13 @@ in the build's CMake cache. [Build instructions](../README.md#build-and-run)
 
 ```sh
 # Linux x86-64
-python3 tools/prepare-release.py build/sdl --tag v0.2.0
+python3 tools/prepare-release.py build/sdl --tag v0.2.1
 ```
 
 ```powershell
 # Windows
-python tools/prepare-release.py build/x86 --tag v0.2.0
-python tools/prepare-release.py build/x64 --tag v0.2.0
+python tools/prepare-release.py build/x86 --tag v0.2.1
+python tools/prepare-release.py build/x64 --tag v0.2.1
 ```
 
 For manual publication, collect all three archives in one `build/release` directory. Run
@@ -49,8 +56,8 @@ Use `--directory PATH` for a different collection directory and `--repo OWNER/RE
 the destination explicitly. Use one publication method per tag. [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create)
 
 ```sh
-python tools/publish-release.py v0.2.0 --dry-run
-python tools/publish-release.py v0.2.0
+python tools/publish-release.py v0.2.1 --dry-run
+python tools/publish-release.py v0.2.1
 ```
 
 ![Terminal preview of the three SDK archive checksums](media/release-sdk.png)

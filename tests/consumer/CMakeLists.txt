@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(TactikUIConsumer LANGUAGES C CXX)
 
-find_package(TactikUI 0.2 CONFIG REQUIRED)
+find_package(TactikUI CONFIG REQUIRED)
 
 # The usual console targets store mainCRTStartup and cookie initialization by CRT.
 add_executable(tactik_consumer main.cpp)

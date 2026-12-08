@@ -21,6 +21,7 @@ concurrency:
 
 env:
     PYTHONUTF8: "1"
+    TACTIK_RELEASE_TAG: ${{ inputs.release && github.ref_name || '' }}
 
 defaults:
     run:
@@ -68,6 +69,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  fetch-depth: ${{ inputs.release && 1 || 0 }}
 
             - name: Build pinned text stack, SDL, tests and relocated consumers
               run: |
@@ -120,6 +122,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  fetch-depth: ${{ inputs.release && 1 || 0 }}
 
             - name: Build, test and audit PE imports
               run: |

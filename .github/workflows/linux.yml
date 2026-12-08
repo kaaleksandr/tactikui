@@ -15,6 +15,9 @@ name: Linux core and integration modules
 permissions:
     contents: read
 
+env:
+    TACTIK_RELEASE_TAG: ${{ inputs.release && github.ref_name || '' }}
+
 concurrency:
     group: ${{ github.workflow }}-linux-${{ github.ref }}
     cancel-in-progress: true
@@ -41,9 +44,12 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  fetch-depth: ${{ inputs.release && 1 || 0 }}
 
             - name: Configure root core build without integration dependencies
               run: |
+                  # The runner owns the checkout mounted into this container.
+                  git config --global --add safe.directory "$GITHUB_WORKSPACE"
                   cmake -S . -B build/linux-core -G Ninja -DCMAKE_BUILD_TYPE=Release \
                       -DTACTIK_BUILD_GUI=OFF -DTACTIK_BUILD_NATIVE_UI=OFF \
                       -DTACTIK_TEST_SDL=OFF -DTACTIK_TEST_TEXT=OFF
@@ -110,9 +116,12 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
+                  fetch-depth: ${{ inputs.release && 1 || 0 }}
 
             - name: Configure root build with explicit integration checks
               run: |
+                  # Allow version discovery in this runner-owned checkout.
+                  git config --global --add safe.directory "$GITHUB_WORKSPACE"
                   cmake -S . -B build/linux-integration -G Ninja -DCMAKE_BUILD_TYPE=Release \
                       -DTACTIK_BUILD_NATIVE_UI=OFF -DTACTIK_TEST_SDL=ON -DTACTIK_TEST_TEXT=ON \
                       -DTACTIK_BUILD_SDL_EXAMPLES=ON -DTACTIK_BUILD_FONT_LOCATOR=ON \

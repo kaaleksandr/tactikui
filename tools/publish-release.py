@@ -12,15 +12,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    """Validate release inputs, hash each archive and invoke gh. Exit on error and return nothing."""
+    """Check the canonical numeric tag, hash the archives and invoke gh or print the dry run.
+
+    Return nothing on success and exit with an error for invalid inputs or publication failures.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag", help="Existing GitHub tag, for example v0.2.0")
     parser.add_argument("--directory", type=Path, default=ROOT / "build/release")
     parser.add_argument("--repo", help="GitHub OWNER/REPO (defaults to the checkout's repository)")
     parser.add_argument("--dry-run", action="store_true", help="Print SHA256SUMS.txt and exit")
     args = parser.parse_args()
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.tag):
-        parser.error("Expected a release tag in vX.Y.Z format.")
+    if not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.tag):
+        parser.error("Expected a release tag in vX.Y.Z format without leading zeros.")
 
     prefix = f"tactikui-{args.tag[1:]}-"
     suffixes = ("linux-x86_64.tar.gz", "windows-x86.zip", "windows-x64.zip")
