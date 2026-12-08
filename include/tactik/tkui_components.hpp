@@ -5259,7 +5259,7 @@ public:
 
     /**
      * @brief Sets object-based string comparison without allocating memory to the adapter.
-     * @tparam Compare A non-empty function without exceptions. Gets a read-only borrowed list,
+     * @tparam Compare A non-null function that must not throw. Gets a read-only borrowed list,
      *     two row indexes, a logical column, and context. Returns a sign of order.
      * @param context Borrowing data, or nullptr, is valid until the comparator is changed or
      *     the list is destroyed.
@@ -5268,7 +5268,6 @@ public:
     template <int (*Compare)(const list_view &, int, int, int, void *)>
     list_view sort_compare(void *context = nullptr) const noexcept
     {
-        static_assert(Compare != nullptr, "A C++ ListView comparator must be callable");
         return sort_compare(
             /**
              * @brief Transmits the starting positions to the typed comparator.
@@ -5528,6 +5527,14 @@ public:
         return this->view_.row_height();
     }
 };
+
+/**
+ * @brief Rejects a null typed comparator at compile time. Use sort_compare(nullptr) to reset it.
+ * @param context Unused.
+ * @return No return value because this specialization is deleted.
+ */
+template <>
+inline list_view list_view::sort_compare<nullptr>(void *context) const noexcept = delete;
 
 /** @brief Tree: stable nodes, branches, unfolding, tags, and change groups. */
 class tree_view
