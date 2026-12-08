@@ -186,14 +186,14 @@ static void allocation_failures(void)
 }
 
 /**
- * @brief Checks the transactional copy, sparse cells, selection, alias, and each memory failure.
- * @return Returns nothing; both models are released, user data is not released.
+ * @brief Checks sparse cloning, bounded allocations, ownership, and rollback at every failure.
+ * @return No value. Releases both models and retains the borrowed user data.
  */
 static void cloning(void)
 {
     tkui_list_model source = { 0 }, destination = { 0 }, original, before;
     int order[] = { 1, 0 }, data = 42, allocation, success = 0;
-    size_t baseline = tkui_test_live_allocations(), owned;
+    size_t baseline = tkui_test_live_allocations(), owned, source_blocks;
     CHECK(tkui_core_list_model_add_column(&source, "Имя", 100, TKUI_TEXT_LEFT) == TKUI_OK);
     CHECK(tkui_core_list_model_add_column(&source, "Значение", 60, TKUI_TEXT_RIGHT) == TKUI_OK);
     CHECK(tkui_core_list_model_order(&source, order, 2) == TKUI_OK);
@@ -204,11 +204,13 @@ static void cloning(void)
     /* An empty unselected cell is different from an empty row itself. */
     CHECK(tkui_core_list_model_add_column(&source, "Third", 80, TKUI_TEXT_CENTER) == TKUI_OK);
     CHECK(tkui_core_list_model_set_cell(&source, 1, 2, "") == TKUI_OK);
+    source_blocks = tkui_test_live_allocations() - baseline;
     CHECK(tkui_core_list_model_insert(&destination, 0, "Old", &data) == TKUI_OK);
     original = source;
     before = destination;
     owned = tkui_test_live_allocations();
-    for (allocation = 0; allocation < 128 && !success; ++allocation)
+    /* A direct clone needs at most one allocation per live block in the source model. */
+    for (allocation = 0; (size_t)allocation <= source_blocks && !success; ++allocation)
     {
         tkui_status status;
         tkui_test_fail_allocations_after(allocation);

@@ -8,45 +8,107 @@ namespace gallery
 namespace controls
 {
 /**
- * @brief Restores the rows and the initial selection of the list.
+ * @brief Restores the six colors and an initial selection suited to the active selection mode.
  * @param list Borrowing list of the current tab.
  * @return true if the model was successfully restored.
  */
 inline bool reset_list(tactik::list_box list) noexcept
 {
     list.clear_items();
-    for (auto name : { L"Alpha", L"Bravo", L"Charlie", L"Delta", L"Echo" })
+    for (auto name : { L"Blue", L"Green", L"Red", L"Yellow", L"Orange", L"Purple" })
     {
         list.add_item(name);
     }
-    return ready({ list.current_index(0) });
+    list.current_index(0);
+    const auto mode = list.selection_mode();
+    if (mode == tactik::list_box_selection_modes::extended ||
+        mode == tactik::list_box_selection_modes::multiple)
+    {
+        list.item_selected(2);
+    }
+    return ready({ list });
 }
 
 /**
- * @brief Creates a single or expanded policy selection list after deletion.
- * @param parent Container of a single list.
- * @param multiple true for mouse selection with Ctrl and Shift.
- * @param status Borrowed status line.
+ * @brief Creates a persistent list with selectable interaction and deletion policies.
+ * @param parent Borrowed parent row for the sample.
+ * @param initial Active selection mode when the page first opens.
+ * @param checks Optional borrowed smoke-test state receiving the list and its mode selector.
  * @return true if the model and commands are successfully created.
  */
-inline bool selection_list(tactik::widget parent, bool multiple, tactik::label status) noexcept
+inline bool selection_list(tactik::widget parent,
+                           tactik::list_box_selection_mode initial,
+                           control_checks *checks = nullptr) noexcept
 {
     auto panel = parent.column_layout().fill_width().gap(6);
-    auto title = panel.label(multiple ? L"Multiple selection (Ctrl / Shift)" : L"Single selection");
-    auto list = panel.list_box().fill_width().height(132);
-    if (multiple)
+    auto mode_row = panel.row_layout().fill_width().height(32).gap(4);
+    auto mode_label = mode_row.label(L"Selection").width(84);
+    // The menu order matches list_box_selection_mode.
+    auto mode = mode_row.combo_box()
+                    .fill_width()
+                    .add_item(L"Single")
+                    .add_item(L"Extended (Ctrl / Shift)")
+                    .add_item(L"None (focus only)")
+                    .add_item(L"Multiple (click to toggle)")
+                    .current_index(initial);
+    auto list = panel.list_box().fill_width().height(154).row_height(24).selection_mode(initial);
+#ifdef TACTIK_EXAMPLE_SMOKE
+    if (checks)
     {
-        list.selection_mode(tactik::list_box_selection_modes::extended);
+        checks->list_sample = list;
+        checks->list_mode = mode;
     }
-    auto policy = panel.combo_box()
-                      .add_item(L"Default after removal")
+#else
+    (void)checks;
+#endif
+    auto policy_row = panel.row_layout().fill_width().height(32).gap(4);
+    auto policy_label = policy_row.label(L"After removal").width(84);
+    auto policy = policy_row.combo_box()
+                      .fill_width()
+                      .add_item(L"Default behavior")
                       .add_item(L"Clear selection")
-                      .add_item(L"Select neighbour")
+                      .add_item(L"Select next")
                       .current_index(0);
-    auto row = panel.row_layout().gap(6);
-    auto remove = row.button(L"Remove current");
-    auto reset = row.button(L"Reset list");
-    return ready({ panel, title, row }) && reset_list(list) &&
+    auto row = panel.row_layout().fill_width().height(32).gap(4);
+    auto remove = row.button(L"Remove current").fill_width();
+    auto reset = row.button(L"Reset list").fill_width();
+    auto status = panel.label(L"").fill_width().height(28);
+    /**
+     * @brief Displays keyboard focus and the number of selected rows independently.
+     * @return No return value.
+     */
+    const auto refresh = [status, list]() noexcept
+    {
+        wchar_t text[96]{};
+        std::swprintf(text,
+                      96,
+                      L"Current index: %d   |   Selected rows: %d",
+                      list.current_index(),
+                      list.selected_count());
+        status.text(text);
+    };
+    if (!reset_list(list))
+    {
+        return false;
+    }
+    refresh();
+    return ready({ panel, mode_row, mode_label, policy_row, policy_label, row, status }) &&
+           bind(mode,
+                tactik::event_types::change,
+                /**
+                 * @brief Applies the selected interaction mode to the list.
+                 * @param event Borrowed change event containing a valid menu index.
+                 * @return No return value.
+                 */
+                [list](tactik::event &event) noexcept
+                {
+                    if (event.value() >= tactik::list_box_selection_modes::single &&
+                        event.value() <= tactik::list_box_selection_modes::multiple)
+                    {
+                        list.selection_mode(
+                            static_cast<tactik::list_box_selection_mode>(event.value()));
+                    }
+                }) &&
            bind(policy,
                 tactik::event_types::change,
                 /**
@@ -66,12 +128,10 @@ inline bool selection_list(tactik::widget parent, bool multiple, tactik::label s
                  * @param event Borrowed event valid for the duration of the call.
                  * @return No return value.
                  */
-                [status, list](tactik::event &event) noexcept
+                [refresh](tactik::event &event) noexcept
                 {
                     (void)event;
-                    wchar_t text[64]{};
-                    std::swprintf(text, 64, L"Selected rows: %d", list.selected_count());
-                    status.text(text);
+                    refresh();
                 }) &&
            bind(remove,
                 tactik::event_types::click,
@@ -105,13 +165,18 @@ inline bool selection_list(tactik::widget parent, bool multiple, tactik::label s
 }
 
 /**
- * @brief Configures search, autocomplete names and preview of arbitrary font size.
- * @param page Borrowing tab container in the UI thread.
- * @param checks Optional links to check font size change; no ownership.
+ * @brief Groups drop-down inputs and persistent selection into separate tabs.
+ * @param parent Borrowed page container in the UI thread.
+ * @param checks Optional borrowed smoke-test state receiving the interactive sample controls.
  * @return true if all page elements are created and configured.
  */
-inline bool build_combo(tactik::widget page, control_checks *checks = nullptr) noexcept
+inline bool build_combo(tactik::widget parent, control_checks *checks = nullptr) noexcept
 {
+    auto tabs = parent.tab_view().fill().can_reorder(false).add_button_visible(false);
+    auto combo_tab = tabs.add_item(L"ComboBox").closable(false);
+    auto list_tab = tabs.add_item(L"ListBox").closable(false);
+    auto page = combo_tab.scroll_view().fill().padding(8).gap(8);
+    auto list_page = list_tab.scroll_view().fill().padding(8).gap(8);
     auto colors = page.combo_box()
                       .placeholder(L"Pick a color")
                       .text_search_enabled(true)
@@ -154,12 +219,11 @@ inline bool build_combo(tactik::widget page, control_checks *checks = nullptr) n
     {
         checks->sizes = sizes;
         checks->combo_preview = sample;
+        checks->combo_tabs = tabs;
     }
-#else
-    (void)checks;
 #endif
     auto status = page.label(L"Select a color or type a new name.").fill_width();
-    auto row = page.row_layout().fill_width().gap(16);
+    auto row = list_page.row_layout().fill_width().gap(14);
     auto unavailable = page.combo_box().add_item(L"Unavailable").current_index(0).enabled(false);
     /**
      * @brief Shows the selected or confirmed line in the status.
@@ -211,7 +275,12 @@ inline bool build_combo(tactik::widget page, control_checks *checks = nullptr) n
             status.text(L"Enter a font size from 8 to 48.");
         }
     };
-    return controls::ready({ sample,
+    return controls::ready({ tabs,
+                             combo_tab,
+                             list_tab,
+                             page,
+                             list_page,
+                             sample,
                              status,
                              row,
                              unavailable,
@@ -219,8 +288,8 @@ inline bool build_combo(tactik::widget page, control_checks *checks = nullptr) n
                              colors.on(report),
                              names.on(report),
                              sizes.on(resize) }) &&
-           controls::selection_list(row, false, status) &&
-           controls::selection_list(row, true, status) &&
+           controls::selection_list(row, tactik::list_box_selection_modes::single, checks) &&
+           controls::selection_list(row, tactik::list_box_selection_modes::extended) &&
            controls::bind(fonts.current_index(0),
                           tactik::event_types::change,
                           /**

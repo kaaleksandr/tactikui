@@ -82,18 +82,18 @@ int tkui_core_list_select_only(const tkui_list_selection *selection, int index)
 }
 
 /**
- * @brief Applies user choice while preserving native modifier rules.
- * @param selection A valid adapter or NULL.
- * @param index Existing string 0..count-1.
- * @param control A non-zero value corresponds to Ctrl.
- * @param shift A non-zero value corresponds to Shift; range only in EXTENDED.
- * @param toggle Click/Space switches the checkbox to MULTIPLE, EXTENDED requires Ctrl.
- * @return 0/1 for CHANGE, -1 for error; no allocations or events.
+ * @brief Applies a user selection to the current row and selection marks.
+ * @param selection Borrowed selection adapter. A null or invalid adapter is rejected.
+ * @param index Zero-based index of an existing row.
+ * @param control Nonzero for Ctrl. With Shift in extended mode, adds the range to the selection.
+ * @param shift Nonzero for Shift. In extended mode the range starts at the anchor.
+ * @param toggle Nonzero for a click or Space that toggles a row in multiple or Ctrl+extended mode.
+ * @return 1 if the current row or selection changed, 0 if unchanged, or -1 on invalid input.
  */
 int tkui_core_list_choose(
     const tkui_list_selection *selection, int index, int control, int shift, int toggle)
 {
-    int position, first, last, changed;
+    int changed;
     if (!valid(selection) || index < 0 || index >= selection->count)
     {
         return -1;
@@ -109,8 +109,8 @@ int tkui_core_list_choose(
         /* Arrows and search move the focus; only explicit action switches the checkmark. */
         if (toggle)
         {
-            (*selection->selected(selection->context, index)) =
-                !(*selection->selected(selection->context, index));
+            int *mark = selection->selected(selection->context, index);
+            *mark = !*mark;
             changed = 1;
         }
         selection->state->current = index;
@@ -122,6 +122,7 @@ int tkui_core_list_choose(
     }
     else if (shift)
     {
+        int first, last, begin, end, position;
         if (selection->state->anchor < 0 || selection->state->anchor >= selection->count)
         {
             selection->state->anchor =
@@ -129,16 +130,15 @@ int tkui_core_list_choose(
         }
         first = selection->state->anchor < index ? selection->state->anchor : index;
         last = selection->state->anchor > index ? selection->state->anchor : index;
-        for (position = 0; position < selection->count; ++position)
+        /* Ctrl+Shift preserves marks outside the range, so only visit the rows being added. */
+        begin = control ? first : 0;
+        end = control ? last + 1 : selection->count;
+        for (position = begin; position < end; ++position)
         {
+            int *mark = selection->selected(selection->context, position);
             int selected = position >= first && position <= last;
-            if (control)
-            {
-                /* Ctrl+Shift adds a range, keeping the selections outside it. */
-                selected |= (*selection->selected(selection->context, position));
-            }
-            changed |= (*selection->selected(selection->context, position)) != selected;
-            (*selection->selected(selection->context, position)) = selected;
+            changed |= *mark != selected;
+            *mark = selected;
         }
         selection->state->current = index;
     }
@@ -146,8 +146,8 @@ int tkui_core_list_choose(
     {
         if (toggle)
         {
-            (*selection->selected(selection->context, index)) =
-                !(*selection->selected(selection->context, index));
+            int *mark = selection->selected(selection->context, index);
+            *mark = !*mark;
             selection->state->anchor = index;
             changed = 1;
         }

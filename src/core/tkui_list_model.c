@@ -155,16 +155,16 @@ void tkui_core_list_model_dispose(tkui_list_model *model)
 }
 
 /**
- * @brief Copy the model until the release of the previous assignment for the atomic test mutation.
- * @param source A valid live/null model, not NULL.
- * @param result Live/null destination model, not NULL; alias source allowed.
- * @return OK or ARGUMENT/MEMORY; error saves both models, data does not pass ownership.
+ * @brief Copies the row and column tables and each owned string into an independent model.
+ * @param source Valid, possibly empty source model. Must be non-NULL.
+ * @param result Initialized or zeroed destination. Passing the source itself is allowed.
+ * @return OK on success, ARGUMENT for a NULL model, or MEMORY on allocation failure.
+ * Both models remain intact on failure. User data pointers remain borrowed.
  */
 tkui_status tkui_core_list_model_clone(const tkui_list_model *source, tkui_list_model *result)
 {
     tkui_list_model copy = { 0 };
     int row, column;
-    tkui_status status = TKUI_OK;
     if (!source || !result)
     {
         return TKUI_ERROR_ARGUMENT;
@@ -173,45 +173,69 @@ tkui_status tkui_core_list_model_clone(const tkui_list_model *source, tkui_list_
     {
         return TKUI_OK;
     }
-    for (column = 0; column < source->column_count; ++column)
+
+    if (source->column_count)
     {
-        const tkui_core_list_column *item = &source->columns[column];
-        status = tkui_core_list_model_add_column(&copy, item->text, item->width, item->alignment);
-        if (status != TKUI_OK)
+        copy.column_capacity = source->column_capacity;
+        copy.columns = tkui_alloc((size_t)copy.column_capacity * sizeof(*copy.columns));
+        if (!copy.columns)
         {
             goto failure;
         }
-        copy.columns[column].order = item->order;
+    }
+    for (column = 0; column < source->column_count; ++column)
+    {
+        copy.columns[column] = source->columns[column];
+        copy.columns[column].text = copy_text(source->columns[column].text);
+        if (!copy.columns[column].text)
+        {
+            goto failure;
+        }
+        ++copy.column_count;
+    }
+
+    if (source->count)
+    {
+        /* Retain room for appends, but release excess capacity after large removals. */
+        copy.capacity = source->count < source->capacity / 2 ? source->count : source->capacity;
+        copy.rows = tkui_alloc((size_t)copy.capacity * sizeof(*copy.rows));
+        if (!copy.rows)
+        {
+            goto failure;
+        }
     }
     for (row = 0; row < source->count; ++row)
     {
         const tkui_core_list_row *item = &source->rows[row];
-        status = tkui_core_list_model_insert(&copy, row, item->cells[0], item->data);
-        if (status != TKUI_OK)
+        tkui_core_list_row *target = &copy.rows[row];
+        *target = *item;
+        target->cells = tkui_alloc((size_t)item->cell_count * sizeof(*target->cells));
+        if (!target->cells)
         {
             goto failure;
         }
-        copy.rows[row].selected = item->selected;
-        for (column = 1; column < item->cell_count; ++column)
+        /* Zeroed slots keep sparse cells empty and allow disposal of an incomplete row. */
+        ++copy.count;
+        for (column = 0; column < item->cell_count; ++column)
         {
             if (item->cells[column])
             {
-                status = tkui_core_list_model_set_cell(&copy, row, column, item->cells[column]);
-                if (status != TKUI_OK)
+                target->cells[column] = copy_text(item->cells[column]);
+                if (!target->cells[column])
                 {
                     goto failure;
                 }
             }
         }
     }
-    /* The copy continues the generation of the source; new mutations will change it in the usual way. */
+
     copy.revision = source->revision;
     tkui_core_list_model_dispose(result);
     *result = copy;
     return TKUI_OK;
 failure:
     tkui_core_list_model_dispose(&copy);
-    return status;
+    return TKUI_ERROR_MEMORY;
 }
 
 /**

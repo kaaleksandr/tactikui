@@ -4606,7 +4606,7 @@ public:
     }
 };
 
-/** @brief A permanently visible list of captions with single or extended selection. */
+/** @brief An always-visible list of captions with row selection and keyboard navigation. */
 class list_box
     : public detail::indexed_component<
           list_box,
@@ -4735,6 +4735,40 @@ public:
     int get_selected_indices(int *indices = nullptr, int capacity = 0) const noexcept
     {
         return this->view_.get_selected_indices(indices, capacity);
+    }
+
+    /**
+     * @brief Identifies the visible ListBox cell under a point.
+     * @param x Horizontal coordinate in client pixels.
+     * @param y Vertical coordinate in client pixels.
+     * @return The row index and column zero, or part NONE and indices -1 on a miss or error.
+     */
+    list_view_hit_result hit_test(int x, int y) const noexcept
+    {
+        return this->view_.list_hit_test(x, y);
+    }
+
+    /**
+     * @brief Reads the visible bounds of a ListBox row without scrolling.
+     * @param index Zero-based index of an existing row.
+     * @param bounds Borrowed output in client pixels, empty for an offscreen row or on error.
+     * @return TKUI_OK for any existing row, or an error code.
+     */
+    tkui_status get_item_rect(int index, pixel_rect &bounds) const noexcept
+    {
+        return this->view_.get_item_rect(index, bounds);
+    }
+
+    /**
+     * @brief Reads the visible bounds of the ListBox caption cell without scrolling.
+     * @param index Zero-based index of an existing row.
+     * @param column Logical column index. A ListBox accepts only zero.
+     * @param bounds Borrowed output in client pixels, empty for an offscreen cell or on error.
+     * @return TKUI_OK for any existing cell, or an error code.
+     */
+    tkui_status get_cell_rect(int index, int column, pixel_rect &bounds) const noexcept
+    {
+        return this->view_.get_cell_rect(index, column, bounds);
     }
 
     /**

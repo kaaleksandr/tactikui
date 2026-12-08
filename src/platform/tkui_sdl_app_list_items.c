@@ -2917,28 +2917,14 @@ int tkui_list_view_is_item_selected(const tkui_widget *widget, int index)
 }
 
 /**
- * @brief Counts the selected rows regardless of the current index.
+ * @brief Counts selected rows, including marks outside the viewport.
  * @param widget A non-null, live ListView or ListBox on its UI thread.
- * @return Number of checks, 0 if error; no allocations.
+ * @return Number of selected rows, or zero on error. Performs no allocations.
  */
 int tkui_list_view_selected_count(const tkui_widget *widget)
 {
-    int index, count = 0;
-    if (list_check(widget) != TKUI_OK)
-    {
-        return 0;
-    }
-#ifdef TACTIK_SDL_APP_TEXT
-    if (widget->state.list.source_active)
-    {
-        return widget->list->source_selected_count;
-    }
-#endif
-    for (index = 0; index < list_count(widget); ++index)
-    {
-        count += list_model(widget)->rows[index].selected != 0;
-    }
-    return count;
+    int count = tkui_list_view_get_selected_indices(widget, NULL, 0);
+    return count >= 0 ? count : 0;
 }
 
 /**
@@ -3070,11 +3056,11 @@ tkui_status tkui_list_view_clear_selection(tkui_widget *widget)
 }
 
 /**
- * @brief Copy selected indexes row by row without allocating or changing the selection.
- * @param widget Live ListView/ListBox UI thread, not NULL; ownership is retained.
- * @param indices Borrowing output from capacity; NULL is allowed for zero capacity.
- * @param capacity A non-negative number of available items; the small buffer gets the beginning of the list.
- * @return The number of selected rows, -1 on error; does not write beyond capacity.
+ * @brief Copies selected row indices in ascending order without allocating.
+ * @param widget Borrowed ListView or ListBox on its UI thread. Must be non-NULL.
+ * @param indices Caller-owned output array. May be NULL when capacity is zero.
+ * @param capacity Number of writable indices, or zero to query the count.
+ * @return Total selected rows even when the array is too small, or -1 on error.
  */
 int tkui_list_view_get_selected_indices(const tkui_widget *widget, int *indices, int capacity)
 {
@@ -3098,6 +3084,24 @@ int tkui_list_view_get_selected_indices(const tkui_widget *widget, int *indices,
         return widget->list->source_selected_count;
     }
 #endif
+    if (widget->state.list.selection_mode == TKUI_LIST_VIEW_NO_SELECTION)
+    {
+        return 0;
+    }
+    if (widget->state.list.selection_mode == TKUI_LIST_VIEW_SINGLE_SELECTION)
+    {
+        /* Clearing the selection can leave keyboard focus on an unmarked row. */
+        int current = widget->state.list.current;
+        if (current < 0 || !list_model(widget)->rows[current].selected)
+        {
+            return 0;
+        }
+        if (capacity)
+        {
+            indices[0] = current;
+        }
+        return 1;
+    }
     for (row = 0; row < list_count(widget); ++row)
     {
         if (list_model(widget)->rows[row].selected)

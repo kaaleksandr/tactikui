@@ -117,8 +117,24 @@ the values and captions. [Standalone chart example](../examples/chart/readme.md)
 
 ## Selecting from a list
 
-- **ComboBox** — Opens a list of choices. An editable combo also accepts typed input.
-- **ListBox** — Keeps a list of text items visible and supports selection and keyboard search.
+| When the user needs to… | Component | Capabilities |
+| --- | --- | --- |
+| Pick one value in a compact field | ComboBox | A popup of choices, keyboard search and a placeholder. Editable mode also accepts typed text and supports inline completion. |
+| See the choices and select rows directly | ListBox | One text column, keyboard search and four selection modes. |
+| Compare or edit fields across rows | ListView | Switch between a one-column list and a table with headers. Enable sorting, column resizing, reordering and inline editing as needed. |
+| Browse a large application-owned data set | ListView with a data source | Fetch visible cells on demand and track rows by stable ID across sorting and filtering. |
+
+ListBox and ListView share the same selection modes. **Single** selects one row.
+**Multiple** toggles rows with a click or Space. **Extended** uses Ctrl+click to toggle individual
+rows, Shift to select a range and Ctrl+Shift to add a range. **None** allows keyboard navigation
+without selecting rows. Open **Combo & ListBox → ListBox** in either gallery to compare two modes
+side by side. [ListBox example](../examples/list_box/readme.md) · [ListView example](../examples/list_view/readme.md)
+
+In C++, both list types provide `hit_test(x, y)`, `get_item_rect(index, bounds)` and
+`get_cell_rect(index, column, bounds)`. Coordinates are physical pixels relative to the list's
+top-left corner. Use column zero for a ListBox. The corresponding `tkui_list_view_hit_test`,
+`tkui_list_view_get_item_rect` and `tkui_list_view_get_cell_rect` functions accept either
+widget in C. [C API](../include/tactik/tui.h) · [Typed C++ API](../include/tactik/tkui_components.hpp)
 
 | Light | Dark |
 | --- | --- |
@@ -159,7 +175,9 @@ the values and captions. [Standalone chart example](../examples/chart/readme.md)
 
 ## Tables
 
-- **ListView** — Displays selectable rows in columns. The gallery demonstrates sorting, activation and inline editing.
+In ListView details mode, each cell belongs to a logical column. Reordering headers changes
+their display positions, so code that reads or edits a cell can keep using its original column
+index. [C gallery](../examples/gallery_c/demo_list_view.h) · [C++ gallery](../examples/gallery_cpp/cpp_gallery_models_list.hpp)
 
 | Light | Dark |
 | --- | --- |
@@ -167,7 +185,10 @@ the values and captions. [Standalone chart example](../examples/chart/readme.md)
 
 ## Virtual data
 
-- **ListView data source** — Supplies rows on demand for large lists using the same ListView widget.
+A virtual ListView gets its row count, stable IDs and cell text from application callbacks.
+Supply a search callback for keyboard and exact-text searches, a sort callback for sorting,
+and an edit writer to save inline edits. Refresh the source after rows move or the count changes.
+Invalidate a range of rows when only their displayed values change. [Source integration](integration.md#virtual-listview-data) · [C++ gallery](../examples/gallery_cpp/cpp_gallery_models_source.hpp)
 
 | Light | Dark |
 | --- | --- |

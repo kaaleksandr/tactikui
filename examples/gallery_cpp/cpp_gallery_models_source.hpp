@@ -221,7 +221,7 @@ struct record_source
 };
 
 /**
- * @brief Creates two views of the common virtual model with filter and editor.
+ * @brief Shows one virtual model as an editable table with extended selection and a compact list.
  * @param page Borrowed page container.
  * @param source The model belonging to the calling code before the page is destroyed.
  * @param examples With a non-zero pointer, gets both connected views.
@@ -237,10 +237,13 @@ inline bool build_source(tactik::widget page,
                                   .height(246)
                                   .fill_width()
                                   .view(tactik::list_view_modes::details)
+                                  .selection_mode(tactik::list_view_selection_modes::extended)
                                   .add_column(L"ID", 120, tactik::text_alignments::right)
                                   .add_column(L"Record", 200)
                                   .add_column(L"Value", 270)
                                   .sortable(true)
+                                  .columns_resizable(true)
+                                  .columns_reorderable(true)
                                   .editable(true)
                                   .data_source(source.descriptor(false))
                                   .edit_writer(record_source::write, &source)

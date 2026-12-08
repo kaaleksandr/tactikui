@@ -2065,6 +2065,56 @@ static void demo_api_dispose(demo_api *api)
 
 #ifdef TACTIK_EXAMPLE_SMOKE
 /**
+ * @brief Exercises the ListBox selection menus and remove/reset commands on the second subtab.
+ * @param view Borrowed non-null gallery state with both selection samples initialized.
+ * @return No return value. Records errors and leaves the restored samples visible for page capture.
+ */
+static void demo_api_smoke_list_box(demo_view *view)
+{
+    tkui_widget *list = view->combo_lists[0];
+    tkui_widget *mode = view->list_box_modes[0];
+    tkui_event_utf8 event = { 0 };
+    demo_remember_status(view, tkui_tab_view_set_current_index(view->combo_tabs, 0));
+    if (tkui_tab_view_get_current_index(view->combo_tabs) != 0)
+    {
+        demo_remember_status(view, TKUI_ERROR_FORMAT);
+    }
+    demo_remember_status(view, tkui_tab_view_set_current_index(view->combo_tabs, 1));
+    demo_remember_status(view, tkui_combo_box_set_current_index(mode, TKUI_LIST_VIEW_NO_SELECTION));
+    if (tkui_tab_view_get_current_index(view->combo_tabs) != 1 ||
+        tkui_list_box_get_selection_mode(list) != TKUI_LIST_VIEW_NO_SELECTION ||
+        tkui_list_box_selected_count(list) != 0)
+    {
+        demo_remember_status(view, TKUI_ERROR_FORMAT);
+    }
+    demo_remember_status(view,
+                         tkui_combo_box_set_current_index(mode, TKUI_LIST_VIEW_MULTIPLE_SELECTION));
+    demo_remember_status(view, tkui_list_view_select_all(list));
+    if (tkui_list_box_get_selection_mode(list) != TKUI_LIST_VIEW_MULTIPLE_SELECTION ||
+        tkui_list_box_selected_count(list) != 6 ||
+        tkui_list_box_selected_count(view->combo_lists[1]) != 2)
+    {
+        demo_remember_status(view, TKUI_ERROR_FORMAT);
+    }
+    event.type = TKUI_CLICK;
+    event.source = view->combo_remove[0];
+    demo_list_box_event(&event, view);
+    if (tkui_list_box_count(list) != 5)
+    {
+        demo_remember_status(view, TKUI_ERROR_FORMAT);
+    }
+    demo_remember_status(view,
+                         tkui_combo_box_set_current_index(mode, TKUI_LIST_VIEW_SINGLE_SELECTION));
+    event.source = view->combo_reset[0];
+    demo_list_box_event(&event, view);
+    if (tkui_list_box_count(list) != 6 || tkui_list_box_get_current_index(list) != 0 ||
+        tkui_list_box_selected_count(list) != 1)
+    {
+        demo_remember_status(view, TKUI_ERROR_FORMAT);
+    }
+}
+
+/**
  * @brief Checks the UTF-8 menu command, name rule, and page string pack to be copied.
  * @param view Borrowing a fully built scene from inside the update package; not NULL.
  * @return Does not return anything; saves errors and restores the strings and page model.
@@ -2356,6 +2406,7 @@ static void demo_api_smoke_utf8_pages(demo_api *api)
     }
     demo_api_smoke_utf8_models(view);
     demo_api_smoke_utf8_forms(view);
+    demo_api_smoke_list_box(view);
     /* UTF-8 processors store empty dates and static command data without a wide-adapter. */
     demo_date_time_refresh(view, "Проверка 🚀");
     if (!tkui_get_text_utf8(view->date_time_status, text, sizeof(text)) ||

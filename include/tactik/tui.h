@@ -3256,14 +3256,13 @@ tkui_status tkui_combo_box_show_popup(tkui_widget *widget);
 tkui_status tkui_combo_box_hide_popup(tkui_widget *widget);
 
 /**
- * @brief Creates a permanently visible list of text items without columns and selected rows.
- * @param parent Existing window, layout container or tab page. Must be non-null. The window
- *     owns the new widget.
- * @note The initial mode is TKUI_LIST_VIEW_SINGLE_SELECTION. EXTENDED_SELECTION mode supports
- * Ctrl, Shift and Ctrl+A. TKUI_CHANGE passes the current index when changing the selection,
- * Enter and double-click creates TKUI_ACTIVATE. Input and rendering are common to ListView.
- * @return A new widget owned by the window tree, or NULL on error. Get the error using
- *     tkui_app_last_status.
+ * @brief Creates an empty, permanently visible list of single-column text items.
+ * @param parent Non-null window, layout container or tab page on its owning thread.
+ * @note A ListBox starts in single-selection mode. Multiple mode toggles individual items
+ * with a click or Space. Extended mode supports Ctrl, Shift and Ctrl+A. In no-selection mode,
+ * the current row can move without selecting it. TKUI_CHANGE reports the current index.
+ * Enter and double-click send TKUI_ACTIVATE.
+ * @return ListBox owned by the window tree, or NULL on failure. See tkui_app_last_status.
  */
 tkui_widget *tkui_list_box(tkui_widget *parent);
 /**
@@ -3475,19 +3474,19 @@ size_t tkui_breadcrumb_bar_get_item_text(const tkui_widget *widget,
 void *tkui_breadcrumb_bar_get_item_data(const tkui_widget *widget, int index);
 
 /**
- * @brief Creates a list of rows without selected rows as a regular single-row selection list.
- * @param parent Existing window, layout container or tab page. Must be non-null. The window
- *     owns the new widget.
- * @note Rows and headers are copied; data remains the property of the calling code. Column 0
- * always contains the caption of the row. Columns can be added before and after lines.
- * TKUI_CHANGE passes the current index when changing the current row or selection set,
- * including program operations; -1 means no current row. Enter and double-clicking on a row
- * creates TKUI_ACTIVATE; pressing the header is TKUI_COLUMN_CLICK. Arrows, Home/End,
- * PageUp/PageDown and search by typed prefix move the selection. In EXTENDED_SELECTION Ctrl
- * switches the row, Shift selects the range, Ctrl+Shift adds the range, Ctrl+arrows only
- * changes the current row, Ctrl+A selects everything. In MULTIPLE_SE
- * @return A new widget owned by the window tree, or NULL on error. Get the error using
- *     tkui_app_last_status.
+ * @brief Creates an empty ListView in list mode with single selection.
+ * @param parent Non-null window, layout container or tab page on its owning thread.
+ * @note The widget copies row and header text and borrows item data. Column zero holds
+ * the row caption. Use details mode for a table, or attach a data source for virtual rows.
+ * TKUI_CHANGE reports the current index when the current row or selection changes, including
+ * programmatic changes. An index of -1 means there is no current row. Enter activates the
+ * current row. Double-click activates a row or starts inline editing when enabled. Clicking
+ * a header sends TKUI_COLUMN_CLICK.
+ * Arrow keys, Home, End, Page Up, Page Down and prefix search navigate the rows. Extended
+ * selection supports Ctrl+click to toggle, Shift to select a range, Ctrl+Shift to add a range,
+ * Ctrl+arrows to move the current row, and Ctrl+A to select all. Multiple mode toggles rows
+ * with a click or Space.
+ * @return ListView owned by the window tree, or NULL on failure. See tkui_app_last_status.
  */
 tkui_widget *tkui_list_view(tkui_widget *parent);
 

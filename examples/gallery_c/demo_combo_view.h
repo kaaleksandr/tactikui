@@ -26,23 +26,7 @@ static tkui_widget *demo_combo_create(demo_view *view, tkui_widget *parent, int 
 }
 
 /**
- * @brief Creates a expandable ListBox, leaving space for a panel to configure the removal.
- * @param view Demo state with an array of created lists.
- * @param parent The parent scope for the new ListBox.
- * @param index The index of the list in the combo_lists array, from 0 to 1.
- * @return Created component or NULL if creation fails.
- */
-static tkui_widget *demo_combo_list_create(demo_view *view, tkui_widget *parent, int index)
-{
-    tkui_widget *widget;
-    widget = tkui_list_box(parent);
-    view->combo_lists[index] = demo_layout(view, widget, TKUI_FILL, TKUI_FILL, 0, 0);
-    demo_remember_status(view, tkui_list_box_set_row_height(widget, 24));
-    return widget;
-}
-
-/**
- * @brief Restores the six colors and the original selection, while preserving the list deletion policy.
+ * @brief Restores the six colors and an initial selection suited to the active selection mode.
  * @param view Live demo state with combo_lists created; not NULL, ownership does not change.
  * @param index The index of the recovered ListBox, from 0 to 1.
  * @return Returns nothing; replaces strings and writes configuration errors to the demo state.
@@ -50,6 +34,7 @@ static tkui_widget *demo_combo_list_create(demo_view *view, tkui_widget *parent,
 static void demo_combo_list_reset(demo_view *view, int index)
 {
     tkui_widget *list = view->combo_lists[index];
+    tkui_list_view_selection_mode mode = tkui_list_box_get_selection_mode(list);
     int color;
 
     demo_remember_status(view, tkui_list_box_clear(list));
@@ -59,32 +44,29 @@ static void demo_combo_list_reset(demo_view *view, int index)
         demo_remember_status(view,
                              tkui_list_box_add_item_utf8(list, demo_combo_colors[color], NULL));
     }
-    if (index == 0)
+    demo_remember_status(view, tkui_list_box_set_current_index(list, 0));
+    if (mode == TKUI_LIST_VIEW_EXTENDED_SELECTION || mode == TKUI_LIST_VIEW_MULTIPLE_SELECTION)
     {
-        demo_remember_status(view, tkui_list_box_set_current_index(list, 0));
-    }
-    else
-    {
-        demo_remember_status(view, tkui_list_box_set_item_selected(list, 0, 1));
         demo_remember_status(view, tkui_list_box_set_item_selected(list, 2, 1));
     }
 }
 
 /**
- * @brief Shows the selection of both ListBoxes after changing the row or delete policy.
- * @param view Live demo status with combo_status set; not NULL, ownership does not change.
- * @return Returns nothing; updates the previous ListBox status bar format.
+ * @brief Shows the focused row and selection size for one persistent list.
+ * @param view Borrowed non-null gallery state with both the list and its label.
+ * @param index Sample index, zero or one.
+ * @return No return value.
  */
-static void demo_combo_list_refresh(demo_view *view)
+static void demo_combo_list_refresh(demo_view *view, int index)
 {
-    char message[4 * 192] = { 0 };
+    tkui_widget *list = view->combo_lists[index];
+    char message[96];
     demo_utf8_format(message,
-                     sizeof(message) / sizeof(message[0]),
-                     "ListBox: single=%d | multiple=%d | current=%d",
-                     tkui_list_box_get_current_index(view->combo_lists[0]),
-                     tkui_list_box_selected_count(view->combo_lists[1]),
-                     tkui_list_box_get_current_index(view->combo_lists[1]));
-    demo_remember_status(view, tkui_set_text_utf8(view->combo_status, message));
+                     sizeof(message),
+                     "Current index: %d   |   Selected rows: %d",
+                     tkui_list_box_get_current_index(list),
+                     tkui_list_box_selected_count(list));
+    demo_remember_status(view, tkui_set_text_utf8(view->list_box_status[index], message));
 }
 
 /**
@@ -122,9 +104,71 @@ static int demo_combo_font_size(const char *text)
 }
 
 /**
- * @brief Handles selection, random entry, row deletion, and ListBox independent policies.
- * @param event The; handled list event allows you to reject the font size confirmation.
- * @param context The demo_view pointer passed when registering the handler.
+ * @brief Applies independent selection and deletion settings to the originating ListBox sample.
+ * @param event Borrowed non-null event from a list or its controls.
+ * @param context Borrowed non-null gallery state.
+ * @return No return value.
+ */
+static void demo_list_box_event(tkui_event_utf8 *event, void *context)
+{
+    demo_view *view = (demo_view *)context;
+    int list;
+
+    for (list = 0; list < 2; ++list)
+    {
+        if (event->type == TKUI_CLICK && event->source == view->combo_remove[list])
+        {
+            int current = tkui_list_box_get_current_index(view->combo_lists[list]);
+            if (current >= 0)
+            {
+                demo_remember_status(view,
+                                     tkui_list_box_remove_item(view->combo_lists[list], current));
+            }
+        }
+        else if (event->type == TKUI_CLICK && event->source == view->combo_reset[list])
+        {
+            demo_combo_list_reset(view, list);
+        }
+        else if (event->type == TKUI_CHANGE && event->source == view->list_box_modes[list])
+        {
+            int mode = tkui_combo_box_get_current_index(event->source);
+            if (mode >= TKUI_LIST_VIEW_SINGLE_SELECTION &&
+                mode <= TKUI_LIST_VIEW_MULTIPLE_SELECTION)
+            {
+                demo_remember_status(
+                    view,
+                    tkui_list_box_set_selection_mode(view->combo_lists[list],
+                                                     (tkui_list_view_selection_mode)mode));
+            }
+        }
+        else if (event->type == TKUI_CHANGE && event->source == view->combo_removal_modes[list])
+        {
+            int policy = tkui_combo_box_get_current_index(event->source);
+            if (policy >= TKUI_SELECTION_AFTER_REMOVE_DEFAULT &&
+                policy <= TKUI_SELECTION_AFTER_REMOVE_NEXT)
+            {
+                demo_remember_status(
+                    view,
+                    tkui_set_selection_after_remove(view->combo_lists[list],
+                                                    (tkui_selection_after_remove)policy));
+            }
+        }
+        else if (event->type == TKUI_CHANGE && event->source == view->combo_lists[list])
+        {
+            demo_combo_list_refresh(view, list);
+        }
+        else
+        {
+            continue;
+        }
+        return;
+    }
+}
+
+/**
+ * @brief Updates the ComboBox status and applies validated font sizes.
+ * @param event Borrowed non-null event. Invalid submitted sizes are marked handled.
+ * @param context Borrowed non-null gallery state.
  * @return No return value.
  */
 static void demo_combo_page_event(tkui_event_utf8 *event, void *context)
@@ -133,33 +177,7 @@ static void demo_combo_page_event(tkui_event_utf8 *event, void *context)
     char text[4 * 64] = { 0 };
     char message[4 * 192] = { 0 };
     int size;
-    int list;
 
-    if (event->type == TKUI_CLICK)
-    {
-        for (list = 0; list < 2; ++list)
-        {
-            if (event->source == view->combo_remove[list])
-            {
-                int current = tkui_list_box_get_current_index(view->combo_lists[list]);
-                if (current >= 0)
-                {
-                    /* The next choice determines the policy of the feature without manual migration. */
-                    demo_remember_status(
-                        view, tkui_list_box_remove_item(view->combo_lists[list], current));
-                }
-                demo_combo_list_refresh(view);
-                return;
-            }
-            if (event->source == view->combo_reset[list])
-            {
-                demo_combo_list_reset(view, list);
-                demo_combo_list_refresh(view);
-                return;
-            }
-        }
-        return;
-    }
     if (event->type == TKUI_TEXT_SUBMITTED)
     {
         if (event->source == view->combo_samples[3])
@@ -195,46 +213,20 @@ static void demo_combo_page_event(tkui_event_utf8 *event, void *context)
     {
         return;
     }
-    for (list = 0; list < 2; ++list)
+    tkui_get_text_utf8(event->source, text, sizeof(text) / sizeof(text[0]));
+    if (event->source == view->combo_samples[3])
     {
-        if (event->source == view->combo_removal_modes[list])
+        size = demo_combo_font_size(text);
+        if (size && tkui_combo_box_get_current_index(event->source) >= 0)
         {
-            int policy = tkui_combo_box_get_current_index(event->source);
-            if (policy >= TKUI_SELECTION_AFTER_REMOVE_DEFAULT &&
-                policy <= TKUI_SELECTION_AFTER_REMOVE_NEXT)
-            {
-                demo_remember_status(
-                    view,
-                    tkui_set_selection_after_remove(view->combo_lists[list],
-                                                    (tkui_selection_after_remove)policy));
-            }
-            demo_combo_list_refresh(view);
-            return;
+            demo_font(view, view->combo_preview, size);
         }
     }
-    if (event->source == view->combo_lists[0] || event->source == view->combo_lists[1])
-    {
-        demo_combo_list_refresh(view);
-        return;
-    }
-    else
-    {
-        tkui_get_text_utf8(event->source, text, sizeof(text) / sizeof(text[0]));
-        if (event->source == view->combo_samples[3])
-        {
-            size = demo_combo_font_size(text);
-            /* Free text is accepted by the TEXT_SUBMITTED branch; CHANGE selects the item here. */
-            if (size && tkui_combo_box_get_current_index(event->source) >= 0)
-            {
-                demo_font(view, view->combo_preview, size);
-            }
-        }
-        demo_utf8_format(message,
-                         sizeof(message) / sizeof(message[0]),
-                         "ComboBox: selected=%d | text=%s",
-                         tkui_combo_box_get_current_index(event->source),
-                         text);
-    }
+    demo_utf8_format(message,
+                     sizeof(message) / sizeof(message[0]),
+                     "ComboBox: selected=%d | text=%s",
+                     tkui_combo_box_get_current_index(event->source),
+                     text);
     demo_remember_status(view, tkui_set_text_utf8(view->combo_status, message));
 }
 
@@ -267,17 +259,33 @@ static void demo_combo_items(demo_view *view,
 }
 
 /**
- * @brief Adds compact policy settings and row actions to the ListBox tab.
- * @param view Live demo state; not NULL, stores created controls and configuration results.
- * @param panel A card with an already created ListBox; not NULL, has new controls.
- * @param index The index of the custom ListBox and its controls, from 0 to 1.
- * @return Returns nothing; creates a single row without resizing the card.
+ * @brief Creates a persistent list with selectable interaction and deletion policies.
+ * @param view Borrowed non-null gallery state that records setup errors.
+ * @param panel Borrowed non-null parent column for the sample.
+ * @param index Sample index, zero for single selection and one for extended selection initially.
+ * @return No return value.
  */
-static void demo_combo_list_controls(demo_view *view, tkui_widget *panel, int index)
+static void demo_build_list_box_sample(demo_view *view, tkui_widget *panel, int index)
 {
+    /* The menu order matches tkui_list_view_selection_mode. */
+    static const char *const modes[] = {
+        "Single", "Extended (Ctrl / Shift)", "None (focus only)", "Multiple (click to toggle)"
+    };
     static const char *const policies[] = { "Default behavior", "Clear selection", "Select next" };
     tkui_widget *row = demo_layout(view, tkui_row_layout(panel), TKUI_FILL, 32, 0, 4);
+    tkui_list_view_selection_mode mode =
+        index == 0 ? TKUI_LIST_VIEW_SINGLE_SELECTION : TKUI_LIST_VIEW_EXTENDED_SELECTION;
 
+    demo_label_utf8(view, row, "Selection", 84, TKUI_FILL);
+    view->list_box_modes[index] =
+        demo_layout(view, tkui_combo_box(row), TKUI_FILL, TKUI_FILL, 4, 0);
+    demo_combo_items(view, view->list_box_modes[index], modes, 4, NULL);
+    demo_remember_status(view, tkui_combo_box_set_current_index(view->list_box_modes[index], mode));
+    view->combo_lists[index] = demo_layout(view, tkui_list_box(panel), TKUI_FILL, 154, 0, 0);
+    demo_remember_status(view, tkui_list_box_set_row_height(view->combo_lists[index], 24));
+    demo_remember_status(view, tkui_list_box_set_selection_mode(view->combo_lists[index], mode));
+    demo_combo_list_reset(view, index);
+    row = demo_layout(view, tkui_row_layout(panel), TKUI_FILL, 32, 0, 4);
     demo_label_utf8(view, row, "After removal", 84, TKUI_FILL);
     view->combo_removal_modes[index] =
         demo_layout(view, tkui_combo_box(row), TKUI_FILL, TKUI_FILL, 4, 0);
@@ -285,10 +293,13 @@ static void demo_combo_list_controls(demo_view *view, tkui_widget *panel, int in
     demo_remember_status(view,
                          tkui_combo_box_set_current_index(view->combo_removal_modes[index],
                                                           TKUI_SELECTION_AFTER_REMOVE_DEFAULT));
+    row = demo_layout(view, tkui_row_layout(panel), TKUI_FILL, 32, 0, 4);
     view->combo_remove[index] =
-        demo_layout(view, tkui_button_utf8(row, "Remove"), 78, TKUI_FILL, 0, 0);
+        demo_layout(view, tkui_button_utf8(row, "Remove current"), TKUI_FILL, TKUI_FILL, 0, 0);
     view->combo_reset[index] =
-        demo_layout(view, tkui_button_utf8(row, "Reset"), 62, TKUI_FILL, 0, 0);
+        demo_layout(view, tkui_button_utf8(row, "Reset list"), TKUI_FILL, TKUI_FILL, 0, 0);
+    view->list_box_status[index] = demo_label_utf8(view, panel, "", TKUI_FILL, 28);
+    demo_combo_list_refresh(view, index);
     demo_remember_status(view,
                          tkui_button_set_variant(view->combo_remove[index], TKUI_BUTTON_SECONDARY));
     demo_remember_status(view,
@@ -308,16 +319,20 @@ static void demo_combo_list_controls(demo_view *view, tkui_widget *panel, int in
             view->combo_reset[index],
             "Restore the six colors and initial selection; keep the removal policy."));
     demo_remember_status(
+        view, tkui_on_event_utf8(view->list_box_modes[index], demo_list_box_event, view, NULL));
+    demo_remember_status(
         view,
-        tkui_on_event_utf8(view->combo_removal_modes[index], demo_combo_page_event, view, NULL));
+        tkui_on_event_utf8(view->combo_removal_modes[index], demo_list_box_event, view, NULL));
     demo_remember_status(
-        view, tkui_on_event_utf8(view->combo_remove[index], demo_combo_page_event, view, NULL));
+        view, tkui_on_event_utf8(view->combo_remove[index], demo_list_box_event, view, NULL));
     demo_remember_status(
-        view, tkui_on_event_utf8(view->combo_reset[index], demo_combo_page_event, view, NULL));
+        view, tkui_on_event_utf8(view->combo_reset[index], demo_list_box_event, view, NULL));
+    demo_remember_status(
+        view, tkui_on_event_utf8(view->combo_lists[index], demo_list_box_event, view, NULL));
 }
 
 /**
- * @brief Creates ComboBox and ListBox with autocompletion, insertion and deletion of rows.
+ * @brief Groups drop-down inputs and persistent selection into separate tabs.
  * @param view A demo state that stores the created components and the configuration results.
  * @param page Parent page for the ComboBox and ListBox example list.
  * @return No return value.
@@ -335,18 +350,15 @@ static void demo_build_combo_page(demo_view *view, tkui_widget *page)
     tkui_style_utf8 style;
     tkui_text_validation_rules rules;
     int index;
-    int list;
-
-    demo_font(view, demo_label_utf8(view, page, "ComboBox & ListBox", TKUI_FILL, 28), 22);
-    demo_appearance_add(
-        view,
-        demo_label_utf8(view,
-                        page,
-                        "Choose a value, type a custom one, or keep all choices visible. "
-                        "Enter confirms; Escape cancels the open list.",
-                        TKUI_FILL,
-                        32),
-        DEMO_MUTED);
+    tkui_widget *tabs = demo_layout(view, tkui_tab_view(page), TKUI_FILL, TKUI_FILL, 0, 0);
+    tkui_widget *combo_tab = tkui_tab_view_add_item_utf8(tabs, "ComboBox");
+    tkui_widget *list_tab = tkui_tab_view_add_item_utf8(tabs, "ListBox");
+    view->combo_tabs = tabs;
+    demo_remember_status(view, tkui_tab_view_item_set_closable(combo_tab, 0));
+    demo_remember_status(view, tkui_tab_view_item_set_closable(list_tab, 0));
+    demo_remember_status(view, tkui_tab_view_set_add_button_visible(tabs, 0));
+    demo_remember_status(view, tkui_tab_view_set_can_reorder(tabs, 0));
+    page = demo_layout(view, tkui_scroll_view(combo_tab), TKUI_FILL, TKUI_FILL, 8, 8);
 
     panel = demo_button_panel(view, page, "ComboBox: headers, placeholder and text search", 112);
     row = demo_layout(view, tkui_row_layout(panel), TKUI_FILL, TKUI_AUTO, 0, 14);
@@ -388,20 +400,6 @@ static void demo_build_combo_page(demo_view *view, tkui_widget *page)
     /* The understandable phrase shows the selected font and contains the letters' exponent elements. */
     view->combo_preview = demo_label_utf8(view, panel, "Font preview: Typography", TKUI_FILL, 68);
 
-    row = demo_layout(view, tkui_row_layout(page), TKUI_FILL, 196, 0, 14);
-    panel = demo_button_panel(view, row, "ListBox: single selection", TKUI_FILL);
-    demo_combo_list_create(view, panel, 0);
-    demo_combo_list_controls(view, panel, 0);
-    panel = demo_button_panel(view, row, "ListBox: multiple selection (Ctrl / Shift)", TKUI_FILL);
-    widget = demo_combo_list_create(view, panel, 1);
-    demo_remember_status(
-        view, tkui_list_box_set_selection_mode(widget, TKUI_LIST_VIEW_EXTENDED_SELECTION));
-    demo_combo_list_controls(view, panel, 1);
-    for (list = 0; list < 2; ++list)
-    {
-        demo_combo_list_reset(view, list);
-    }
-
     panel = demo_button_panel(view, page, "Compact custom style and disabled state", 88);
     row = demo_layout(view, tkui_row_layout(panel), TKUI_FILL, 36, 0, 14);
     widget = demo_combo_create(view, row, 4);
@@ -420,12 +418,7 @@ static void demo_build_combo_page(demo_view *view, tkui_widget *page)
 
     view->combo_status = demo_appearance_add(
         view,
-        demo_label_utf8(
-            view,
-            page,
-            "Choose a value or submit custom text. ListBox supports Ctrl+A in multiple mode.",
-            TKUI_FILL,
-            28),
+        demo_label_utf8(view, page, "Choose a value or submit custom text.", TKUI_FILL, 28),
         DEMO_MUTED);
     for (index = 0; index < 6; ++index)
     {
@@ -433,11 +426,12 @@ static void demo_build_combo_page(demo_view *view, tkui_widget *page)
             view,
             tkui_on_event_utf8(view->combo_samples[index], demo_combo_page_event, view, NULL));
     }
-    for (index = 0; index < 2; ++index)
-    {
-        demo_remember_status(
-            view, tkui_on_event_utf8(view->combo_lists[index], demo_combo_page_event, view, NULL));
-    }
+    page = demo_layout(view, tkui_scroll_view(list_tab), TKUI_FILL, TKUI_FILL, 8, 8);
+    row = demo_layout(view, tkui_row_layout(page), TKUI_FILL, TKUI_AUTO, 0, 14);
+    panel = demo_layout(view, tkui_column_layout(row), TKUI_FILL, TKUI_AUTO, 0, 6);
+    demo_build_list_box_sample(view, panel, 0);
+    panel = demo_layout(view, tkui_column_layout(row), TKUI_FILL, TKUI_AUTO, 0, 6);
+    demo_build_list_box_sample(view, panel, 1);
 }
 
 #endif

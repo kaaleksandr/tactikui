@@ -148,7 +148,9 @@ struct control_checks
     tactik::label menu_status, toolbar_status, combo_preview, form_status, font_preview,
         font_details;
     tactik::drop_down_button toolbar_view;
-    tactik::combo_box sizes, email;
+    tactik::combo_box sizes, email, list_mode;
+    tactik::list_box list_sample;
+    tactik::tab_view combo_tabs;
     tactik::number_box quantity;
 
     /**

@@ -164,6 +164,37 @@ static void test_geometry(tactik::application &app) noexcept
 }
 
 /**
+ * @brief Checks typed ListBox geometry against the published single-column row.
+ * @param app Borrowed application on the UI thread.
+ * @return No return value. A failed geometry or selection check increases failures.
+ */
+static void test_list_box_geometry(tactik::application &app) noexcept
+{
+    auto window = app.create_window(L"C++ ListBox geometry", 320, 180);
+    auto box = window.root().list_box().fill().add_item(L"First").add_item(L"Second");
+    box.current_index(0);
+    window.show();
+
+    tactik::pixel_rect row = {};
+    tactik::pixel_rect cell = {};
+    require(box.get_item_rect(1, row) == TKUI_OK && row.width > 0 && row.height > 0 &&
+                box.get_cell_rect(1, 0, cell) == TKUI_OK && cell.x == row.x && cell.y == row.y &&
+                cell.width == row.width && cell.height == row.height,
+            "ListBox exposes the visible row and its single cell in client pixels");
+
+    const auto hit = box.hit_test(row.x + row.width / 2, row.y + row.height / 2);
+    const auto miss = box.hit_test(-1, -1);
+    require(hit.index == 1 && hit.column == 0 && hit.part == tactik::list_view_hit_parts::cell &&
+                miss.index == -1 && miss.column == -1 &&
+                miss.part == tactik::list_view_hit_parts::none && box.current_index() == 0 &&
+                box.is_item_selected(0),
+            "ListBox hit testing returns the cell or a miss and preserves selection");
+    require(box.get_cell_rect(1, 1, cell) == TKUI_ERROR_ARGUMENT && cell.width == 0 &&
+                cell.height == 0,
+            "ListBox rejects additional logical columns and clears the output");
+}
+
+/**
  * @brief Compares the values of a numeric column through an object representation of the source rows.
  * @param list Borrowed table is read-only for the duration of sorting.
  * @param left Index of the first line before repositioning.
@@ -219,6 +250,7 @@ static int run_tests() noexcept
     test_columns(app);
     test_selection(app);
     test_geometry(app);
+    test_list_box_geometry(app);
     test_object_comparator(app);
 #ifdef _WIN32
     /* Advanced system stack checking is available only for Windows. */

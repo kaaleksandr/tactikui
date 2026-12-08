@@ -60,11 +60,15 @@ Each component application accepts `--smoke` to open and close its window automa
 - [Checkbox](./checkbox/readme.md) (`TKUI_CHECKBOX`)
 - [Radio Button Group](./radio_button/readme.md) (`TKUI_RADIO_BUTTON`)
 - [Toggle Switch](./toggle_switch/readme.md) (`TKUI_TOGGLE_SWITCH`)
-- [Combo Box](./combo_box/readme.md) (`TKUI_COMBO_BOX`)
-- [Multi-select List Box](./list_box/readme.md) (`TKUI_LIST_BOX`)
 - [Number Box](./number_box/readme.md) (`TKUI_NUMBER_BOX`)
 - [Slider](./slider/readme.md) (`TKUI_SLIDER`)
 - [Star Rating](./rating_control/readme.md) (`TKUI_RATING_CONTROL`)
+
+### Lists
+
+- [Combo Box](./combo_box/readme.md) (`TKUI_COMBO_BOX`) opens a dropdown for choosing a value.
+- [Multi-select List Box](./list_box/readme.md) (`TKUI_LIST_BOX`) keeps the choices visible for individual or range selection.
+- [List View](./list_view/readme.md) (`TKUI_LIST_VIEW`) presents a task table with sortable, resizable columns. The galleries also demonstrate a [virtual ListView](../docs/components.md#virtual-data) with a million rows.
 
 ### Date and Time
 
@@ -76,7 +80,6 @@ Each component application accepts `--smoke` to open and close its window automa
 ### Data and Navigation
 
 - [Charts](./chart/readme.md) (`TKUI_CHART`)
-- [List View](./list_view/readme.md) (`TKUI_LIST_VIEW`)
 - [Tree View](./tree_view/readme.md) (`TKUI_TREE_VIEW`)
 - [Tab View](./tab_view/readme.md) (`TKUI_TAB_VIEW`)
 - [Tab Page](./tab_view_item/readme.md) (`TKUI_TAB_VIEW_ITEM`)

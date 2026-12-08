@@ -777,9 +777,9 @@ static void search(tkui_app *app)
 }
 
 /**
- * @brief Tests atomic mass selection, uncheck and partial index snapshot.
- * @param app Live application UI thread, not NULL; ownership is retained.
- * @return Returns nothing; the window is released after error and event checks.
+ * @brief Tests bulk selection, partial index queries, and focused rows with no selection.
+ * @param app Borrowed, non-NULL application on its UI thread.
+ * @return No value. Destroys the test window after checking results and events.
  */
 static void batch_selection(tkui_app *app)
 {
@@ -852,6 +852,18 @@ static void batch_selection(tkui_app *app)
     CHECK(tkui_list_view_set_selection_mode(list, TKUI_LIST_VIEW_MULTIPLE_SELECTION) == TKUI_OK);
     CHECK(tkui_list_view_select_all(list) == TKUI_OK && events == 3);
     CHECK(tkui_list_view_selected_count(list) == 4);
+
+    {
+        int indices[2] = { -1, -1 };
+        CHECK(tkui_list_view_set_selection_mode(list, TKUI_LIST_VIEW_SINGLE_SELECTION) == TKUI_OK);
+        CHECK(tkui_list_view_set_current_index(list, 3) == TKUI_OK);
+        CHECK(tkui_list_view_get_selected_indices(list, indices, 0) == 1 && indices[0] == -1);
+        CHECK(tkui_list_view_get_selected_indices(list, indices, 2) == 1);
+        CHECK(indices[0] == 3 && indices[1] == -1);
+        CHECK(tkui_list_view_clear_selection(list) == TKUI_OK);
+        CHECK(tkui_list_view_get_current_index(list) == 3);
+        CHECK(tkui_list_view_get_selected_indices(list, indices, 2) == 0 && indices[0] == 3);
+    }
     tkui_window_destroy(window);
 }
 

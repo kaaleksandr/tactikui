@@ -34,6 +34,8 @@ using grid_track = tkui_grid_track;
 using rect = tkui_rect;
 /** @brief Client borders in physical pixels without DIP conversion. */
 using pixel_rect = tkui_pixel_rect;
+/** @brief The part of a list identified by a pointer hit. */
+using list_view_hit_part = tkui_list_view_hit_part;
 /** @brief A snapshot of a hit on a row, cell or list header. */
 using list_view_hit_result = tkui_list_view_hit_result;
 /** @brief Gregorian date without time and time zone. */
@@ -389,6 +391,15 @@ namespace list_view_modes
 {
 constexpr list_view_mode list = TKUI_LIST_VIEW_LIST;
 constexpr list_view_mode details = TKUI_LIST_VIEW_DETAILS;
+}
+
+/** @brief Parts reported by ListBox and ListView hit testing. */
+namespace list_view_hit_parts
+{
+constexpr list_view_hit_part none = TKUI_LIST_VIEW_HIT_NONE;
+constexpr list_view_hit_part row = TKUI_LIST_VIEW_HIT_ROW;
+constexpr list_view_hit_part cell = TKUI_LIST_VIEW_HIT_CELL;
+constexpr list_view_hit_part header = TKUI_LIST_VIEW_HIT_HEADER;
 }
 
 /** @brief Disabled the addition and highlighting of the subscribed tail of the line. */
@@ -1419,6 +1430,16 @@ class widget
                 operation_status == TKUI_OK ? TKUI_ERROR_ARGUMENT : operation_status;
         }
         return checked_view;
+    }
+
+    /**
+     * @brief Checks whether the widget kind uses the shared list row API.
+     * @param control_kind Kind returned by the lifetime and thread check for the current call.
+     * @return True for ListBox or ListView.
+     */
+    static bool is_list_kind(tkui_widget_kind control_kind) noexcept
+    {
+        return control_kind == TKUI_LIST_BOX || control_kind == TKUI_LIST_VIEW;
     }
 
     /**
@@ -3996,12 +4017,13 @@ public:
      */
     widget select_all() const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
+        const auto control_kind = kind();
+        if (is_list_kind(control_kind))
         {
             remember_status(tkui_list_view_select_all(handle_));
             return *this;
         }
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        if (control_kind == TKUI_TREE_VIEW)
         {
             remember_status(tkui_tree_view_select_all(handle_));
             return *this;
@@ -4205,15 +4227,14 @@ public:
      */
     widget add_item(const wchar_t *text, void *data = nullptr) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TREE_VIEW)
         {
             add_item(tree_items::root, text, data);
             return *this;
         }
-        remember_status(
-            (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                ? tkui_list_view_add_item(handle_, text, data)
-                : tkui_combo_box_add_item(handle_, text, data));
+        remember_status(is_list_kind(control_kind) ? tkui_list_view_add_item(handle_, text, data)
+                                                   : tkui_combo_box_add_item(handle_, text, data));
         return *this;
     }
 
@@ -4267,10 +4288,9 @@ public:
      */
     widget insert_item(int index, const wchar_t *text, void *data = nullptr) const noexcept
     {
-        remember_status(
-            (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                ? tkui_list_view_insert_item(handle_, index, text, data)
-                : tkui_combo_box_insert_item(handle_, index, text, data));
+        remember_status(is_list_kind(kind())
+                            ? tkui_list_view_insert_item(handle_, index, text, data)
+                            : tkui_combo_box_insert_item(handle_, index, text, data));
         return *this;
     }
 
@@ -4282,20 +4302,19 @@ public:
      */
     widget remove_item(int index) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TAB_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TAB_VIEW)
         {
             remember_status(tkui_tab_view_remove_item(handle_, index));
             return *this;
         }
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        if (control_kind == TKUI_TREE_VIEW)
         {
             remember_status(tkui_tree_view_remove_item(handle_, index));
             return *this;
         }
-        remember_status(
-            (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                ? tkui_list_view_remove_item(handle_, index)
-                : tkui_combo_box_remove_item(handle_, index));
+        remember_status(is_list_kind(control_kind) ? tkui_list_view_remove_item(handle_, index)
+                                                   : tkui_combo_box_remove_item(handle_, index));
         return *this;
     }
 
@@ -4319,20 +4338,19 @@ public:
      */
     widget clear_items() const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_BREADCRUMB_BAR)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_BREADCRUMB_BAR)
         {
             remember_status(tkui_breadcrumb_bar_set_items(handle_, nullptr, 0));
             return *this;
         }
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        if (control_kind == TKUI_TREE_VIEW)
         {
             remember_status(tkui_tree_view_clear(handle_));
             return *this;
         }
-        remember_status(
-            (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                ? tkui_list_view_clear(handle_)
-                : tkui_combo_box_clear(handle_));
+        remember_status(is_list_kind(control_kind) ? tkui_list_view_clear(handle_)
+                                                   : tkui_combo_box_clear(handle_));
         return *this;
     }
 
@@ -4499,25 +4517,25 @@ public:
 
     /**
      * @brief Returns the number of path or list items, rows, tabs, or tree nodes.
-     * @return Widget kind, or TKUI_KIND_INVALID for a missing or deleted widget.
+     * @return Number of items, rows, tabs or tree nodes, or zero on error.
      */
     int count() const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_BREADCRUMB_BAR)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_BREADCRUMB_BAR)
         {
             return tkui_breadcrumb_bar_get_count(handle_);
         }
-        if (tkui_get_kind(handle_) == TKUI_TAB_VIEW)
+        if (control_kind == TKUI_TAB_VIEW)
         {
             return tkui_tab_view_get_count(handle_);
         }
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        if (control_kind == TKUI_TREE_VIEW)
         {
             return tkui_tree_view_count(handle_);
         }
-        return (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                   ? tkui_list_view_count(handle_)
-                   : tkui_combo_box_count(handle_);
+        return is_list_kind(control_kind) ? tkui_list_view_count(handle_)
+                                          : tkui_combo_box_count(handle_);
     }
 
     /**
@@ -4532,15 +4550,16 @@ public:
      */
     size_t get_item_text(int index, wchar_t *buffer = nullptr, size_t capacity = 0) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_BREADCRUMB_BAR)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_BREADCRUMB_BAR)
         {
             return tkui_breadcrumb_bar_get_item_text(handle_, index, buffer, capacity);
         }
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        if (control_kind == TKUI_TREE_VIEW)
         {
             return tkui_tree_view_get_item_text(handle_, index, buffer, capacity);
         }
-        return (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
+        return is_list_kind(control_kind)
                    ? tkui_list_view_get_item_text(handle_, index, 0, buffer, capacity)
                    : tkui_combo_box_get_item_text(handle_, index, buffer, capacity);
     }
@@ -4626,15 +4645,15 @@ public:
      */
     widget item_text(int index, const wchar_t *text) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TREE_VIEW)
         {
             remember_status(tkui_tree_view_set_item_text(handle_, index, text));
             return *this;
         }
-        remember_status(
-            (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                ? tkui_list_view_set_item_text(handle_, index, 0, text)
-                : tkui_combo_box_set_item_text(handle_, index, text));
+        remember_status(is_list_kind(control_kind)
+                            ? tkui_list_view_set_item_text(handle_, index, 0, text)
+                            : tkui_combo_box_set_item_text(handle_, index, text));
         return *this;
     }
 
@@ -4660,17 +4679,17 @@ public:
      */
     void *item_data(int index) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_BREADCRUMB_BAR)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_BREADCRUMB_BAR)
         {
             return tkui_breadcrumb_bar_get_item_data(handle_, index);
         }
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        if (control_kind == TKUI_TREE_VIEW)
         {
             return tkui_tree_view_get_item_data(handle_, index);
         }
-        return (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                   ? tkui_list_view_get_item_data(handle_, index)
-                   : tkui_combo_box_get_item_data(handle_, index);
+        return is_list_kind(control_kind) ? tkui_list_view_get_item_data(handle_, index)
+                                          : tkui_combo_box_get_item_data(handle_, index);
     }
 
     /**
@@ -4681,15 +4700,15 @@ public:
      */
     widget item_data(int index, void *data) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TREE_VIEW)
         {
             remember_status(tkui_tree_view_set_item_data(handle_, index, data));
             return *this;
         }
-        remember_status(
-            (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                ? tkui_list_view_set_item_data(handle_, index, data)
-                : tkui_combo_box_set_item_data(handle_, index, data));
+        remember_status(is_list_kind(control_kind)
+                            ? tkui_list_view_set_item_data(handle_, index, data)
+                            : tkui_combo_box_set_item_data(handle_, index, data));
         return *this;
     }
 
@@ -4697,17 +4716,17 @@ public:
      * @brief Finds the first item with an exact match of the text; returns -1 if it is not.
      * @param text The searched wchar_t with a terminating NUL; is compared without ownership
      *     transfer.
-     * @return Widget kind, or TKUI_KIND_INVALID for a missing or deleted widget.
+     * @return The matching index or tree node ID, or -1 on a miss or error.
      */
     int find_text(const wchar_t *text) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TREE_VIEW)
         {
             return tkui_tree_view_find_text(handle_, tree_items::root, text);
         }
-        return (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                   ? tkui_list_view_find_text(handle_, 0, text)
-                   : tkui_combo_box_find_text(handle_, text);
+        return is_list_kind(control_kind) ? tkui_list_view_find_text(handle_, 0, text)
+                                          : tkui_combo_box_find_text(handle_, text);
     }
 
     /**
@@ -4724,17 +4743,17 @@ public:
 
     /**
      * @brief Returns the current list row or the selected drop-down list item, otherwise -1.
-     * @return Widget kind, or TKUI_KIND_INVALID for a missing or deleted widget.
+     * @return Zero-based current index, or -1 for no current item or on error.
      */
     int current_index() const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TAB_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TAB_VIEW)
         {
             return tkui_tab_view_get_current_index(handle_);
         }
-        return (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                   ? tkui_list_view_get_current_index(handle_)
-                   : tkui_combo_box_get_current_index(handle_);
+        return is_list_kind(control_kind) ? tkui_list_view_get_current_index(handle_)
+                                          : tkui_combo_box_get_current_index(handle_);
     }
 
     /**
@@ -4744,15 +4763,15 @@ public:
      */
     widget current_index(int index) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TAB_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TAB_VIEW)
         {
             remember_status(tkui_tab_view_set_current_index(handle_, index));
             return *this;
         }
-        remember_status(
-            (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
-                ? tkui_list_view_set_current_index(handle_, index)
-                : tkui_combo_box_set_current_index(handle_, index));
+        remember_status(is_list_kind(control_kind)
+                            ? tkui_list_view_set_current_index(handle_, index)
+                            : tkui_combo_box_set_current_index(handle_, index));
         return *this;
     }
 
@@ -5396,7 +5415,7 @@ public:
      */
     widget clear_selection() const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_LIST_VIEW || tkui_get_kind(handle_) == TKUI_LIST_BOX)
+        if (is_list_kind(kind()))
         {
             remember_status(tkui_list_view_clear_selection(handle_));
             return *this;
@@ -6205,12 +6224,13 @@ public:
      */
     widget editable(bool enabled) const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TREE_VIEW)
         {
             remember_status(tkui_tree_view_set_editable(handle_, enabled ? 1 : 0));
             return *this;
         }
-        remember_status(tkui_get_kind(handle_) == TKUI_LIST_VIEW
+        remember_status(control_kind == TKUI_LIST_VIEW
                             ? tkui_list_view_set_editable(handle_, enabled ? 1 : 0)
                             : tkui_combo_box_set_editable(handle_, enabled ? 1 : 0));
         return *this;
@@ -6222,12 +6242,13 @@ public:
      */
     bool editable() const noexcept
     {
-        if (tkui_get_kind(handle_) == TKUI_TREE_VIEW)
+        const auto control_kind = kind();
+        if (control_kind == TKUI_TREE_VIEW)
         {
             return tkui_tree_view_is_editable(handle_) != 0;
         }
-        return tkui_get_kind(handle_) == TKUI_LIST_VIEW ? tkui_list_view_is_editable(handle_) != 0
-                                                        : tkui_combo_box_get_editable(handle_) != 0;
+        return control_kind == TKUI_LIST_VIEW ? tkui_list_view_is_editable(handle_) != 0
+                                              : tkui_combo_box_get_editable(handle_) != 0;
     }
 
     /**

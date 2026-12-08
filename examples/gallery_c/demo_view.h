@@ -186,8 +186,9 @@ typedef struct demo_view
     tkui_widget *toolbar_main, *toolbar_compact, *toolbar_compact_grid, *toolbar_commands[8];
     tkui_widget *toolbar_narrow, *toolbar_enabled, *toolbar_reset, *toolbar_read;
     tkui_widget *toolbar_status, *toolbar_state;
-    tkui_widget *combo_samples[6], *combo_lists[2], *combo_preview, *combo_status;
-    /* Each ListBox has its own deletion mode, delete button and restore items. */
+    tkui_widget *combo_tabs, *combo_samples[6], *combo_lists[2], *combo_preview, *combo_status;
+    /* Each persistent list has independent selection and removal settings. */
+    tkui_widget *list_box_modes[2], *list_box_status[2];
     tkui_widget *combo_removal_modes[2], *combo_remove[2], *combo_reset[2];
     tkui_widget *slider_samples[DEMO_SLIDER_COUNT], *slider_status;
     /* A separate sample retains the number when released and displays drag events. */

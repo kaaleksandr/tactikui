@@ -111,6 +111,48 @@ static void modes(void)
     tkui_core_list_model_dispose(&model);
 }
 
+/** @brief Eight selection marks and the number of row lookups made by the selection adapter. */
+typedef struct counted_marks
+{
+    int rows[8];
+    int lookups;
+} counted_marks;
+
+/**
+ * @brief Counts a row lookup during a range operation.
+ * @param context Borrowed non-null counted_marks fixture.
+ * @param index Zero-based row index in the fixture.
+ * @return Borrowed address of the mark for this row.
+ */
+static int *counted_mark(void *context, int index)
+{
+    counted_marks *marks = (counted_marks *)context;
+    ++marks->lookups;
+    return &marks->rows[index];
+}
+
+/**
+ * @brief Checks that adding a range visits only that range and preserves other selected rows.
+ * @return No return value. Records failures for incorrect marks, revision or lookup count.
+ */
+static void additive_range(void)
+{
+    tkui_widget_state state;
+    counted_marks marks = { { 1, 0, 0, 0, 0, 0, 0, 1 }, 0 };
+    uint64_t revision = 0;
+    tkui_list_selection selection = { &state.list, 8, counted_mark, &marks, &revision };
+
+    tkui_widget_state_init(&state, NULL, NULL, TKUI_LIST_BOX, 1);
+    state.list.selection_mode = TKUI_LIST_VIEW_EXTENDED_SELECTION;
+    state.list.anchor = state.list.current = 5;
+
+    CHECK(tkui_core_list_choose(&selection, 3, 1, 1, 0) == 1);
+    CHECK(marks.lookups == 3 && marks.rows[3] && marks.rows[4] && marks.rows[5]);
+    CHECK(marks.rows[0] && marks.rows[7] && !marks.rows[2] && !marks.rows[6]);
+    CHECK(state.list.current == 3 && state.list.anchor == 5 && revision == 1);
+    CHECK(tkui_core_list_choose(&selection, 3, 1, 1, 0) == 0 && revision == 1);
+}
+
 /**
  * @brief Checks for empty model, invalid arguments, and optional revision.
  * @return Does not return anything; failures do not change the model or state.
@@ -272,13 +314,14 @@ static void insertions(void)
 }
 
 /**
- * @brief Performs portable checks of selection and final ownership of resources.
+ * @brief Runs the list selection, range access and resource ownership checks.
  * @return Zero if successful, otherwise one.
  */
 int main(void)
 {
     size_t baseline = tkui_test_live_allocations();
     modes();
+    additive_range();
     arguments();
     removals();
     insertions();

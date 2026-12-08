@@ -93,7 +93,7 @@ inline bool exercise_list_page(tactik::list_view table,
 }
 
 /**
- * @brief Tests input into external model through editor and display in compact list.
+ * @brief Checks virtual table selection, header options, editing and the compact list update.
  * @param list Borrowing table opened in external source tab.
  * @param compact Second presentation of the same records.
  * @param source Scene model; modified record restored after verification.
@@ -106,7 +106,8 @@ inline bool exercise_source_page(tactik::list_view list,
     const int row = list.current_index();
     const auto id = list.item_id(row);
     auto slot = source.edit_slot(id, 1);
-    if (!slot || !id ||
+    if (!slot || !id || list.selection_mode() != tactik::list_view_selection_modes::extended ||
+        !list.columns_resizable() || !list.columns_reorderable() ||
         list.ensure_visible(row).begin_edit(row, 1).status() != tactik::status_codes::ok)
     {
         return false;

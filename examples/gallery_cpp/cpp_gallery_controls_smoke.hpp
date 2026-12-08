@@ -3,6 +3,7 @@
 #define TACTIK_CPP_GALLERY_CONTROLS_SMOKE_HPP
 #ifdef TACTIK_EXAMPLE_SMOKE
 #include "cpp_gallery_controls_commands.hpp"
+#include "cpp_gallery_controls_values.hpp"
 
 namespace gallery
 {
@@ -22,8 +23,8 @@ inline bool displays(tactik::widget widget, const wchar_t *expected) noexcept
 }
 
 /**
- * @brief Executes page commands and checks the result through independent widgets.
- * @return true for agreed navigation paths, commands, form validation, and font preview.
+ * @brief Exercises selection subpages, menu commands, input validation and font previews.
+ * @return true when each control updates the associated sample as expected.
  */
 inline bool control_checks::exercise() noexcept
 {
@@ -69,6 +70,11 @@ inline bool control_checks::exercise() noexcept
     toolbar_status.text(L"Toolbar ready");
 
     // The program selection delivers the registered CHANGE and changes the individual sample.
+    if (combo_tabs.current_index(0).status() != tactik::status_codes::ok ||
+        combo_tabs.current_index() != 0)
+    {
+        return false;
+    }
     const int original = sizes.current_index();
     const auto original_style = combo_preview.style();
     sizes.current_index(4);
@@ -87,6 +93,32 @@ inline bool control_checks::exercise() noexcept
         return false;
     }
     combo_preview.style(original_style);
+
+    combo_tabs.current_index(1);
+    list_mode.current_index(tactik::list_box_selection_modes::none);
+    if (combo_tabs.current_index() != 1 ||
+        list_sample.selection_mode() != tactik::list_box_selection_modes::none ||
+        list_sample.selected_count() != 0)
+    {
+        return false;
+    }
+    list_mode.current_index(tactik::list_box_selection_modes::multiple);
+    list_sample.select_all();
+    if (list_sample.selected_count() != 6)
+    {
+        return false;
+    }
+    list_sample.remove_item(list_sample.current_index());
+    if (list_sample.count() != 5)
+    {
+        return false;
+    }
+    list_mode.current_index(tactik::list_box_selection_modes::single);
+    if (!controls::reset_list(list_sample) || list_sample.count() != 6 ||
+        list_sample.selected_count() != 1 || list_sample.current_index() != 0)
+    {
+        return false;
+    }
 
     // Spaces are omitted by the length rule, but rejected by the form application handler.
     name.text(L"  ");

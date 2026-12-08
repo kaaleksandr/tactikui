@@ -75,17 +75,17 @@ struct demo
     workspace ui;
 
     /**
-     * @brief Adds a tab and prepares the container for the scroll mode.
+     * @brief Adds a gallery tab with a scrolling or height-filling container.
      * @param title The UTF-8 tab caption to be copied.
-     * @param editor true for editor with custom scroll and height stretch.
+     * @param fill_height true when the page content provides its own scrolling.
      * @return Container owned by window. Creation errors are saved in ui.result.
      */
-    tactik::widget page(const char *title, bool editor = false) noexcept
+    tactik::widget page(const char *title, bool fill_height = false) noexcept
     {
         auto tab = ui.tabs.add_item_utf8(title).closable(false);
         ui.check(tab);
         tactik::widget content;
-        if (editor)
+        if (fill_height)
         {
             content = tab.column_layout().fill().padding(8).gap(8);
         }
@@ -135,7 +135,7 @@ struct demo
         built(build_calendar(page("Calendar"), &models));
         built(build_dates(page("Date & time")));
         built(build_buttons(page("Buttons"), ui.tabs, calendar_index));
-        built(build_combo(page("Combo & ListBox"), &controls));
+        built(build_combo(page("Combo & ListBox", true), &controls));
         built(build_sliders(page("Sliders")));
         built(build_toggles(page("Toggles")));
         built(build_numbers(page("NumberBox")));
