@@ -181,15 +181,10 @@ if(TACTIK_BUILD_SDL_APP_TEXT)
         endif()
     endforeach()
     if(BUILD_TESTING AND TARGET code_view)
-        # The working editor checks files and tabs separately from the old API showcase.
-        set(pad_timeout 30)
-        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-            # A full file script with system fonts on Xvfb takes about 47 seconds.
-            set(pad_timeout 120)
-        endif()
+        # The full editor script renders after each input and can exceed 30 seconds in Debug.
         foreach(pad_mode IN ITEMS light dark)
             add_test(NAME code_pad_${pad_mode} COMMAND code_view)
-            set_tests_properties(code_pad_${pad_mode} PROPERTIES LABELS gui TIMEOUT ${pad_timeout}
+            set_tests_properties(code_pad_${pad_mode} PROPERTIES LABELS gui TIMEOUT 120
                 ENVIRONMENT "TACTIK_DEMO_SMOKE=pad;TACTIK_SDL_FONT=${main_demo_font}")
         endforeach()
         set_property(TEST code_pad_dark APPEND PROPERTY ENVIRONMENT "TACTIK_CODE_VIEW_DARK=1")

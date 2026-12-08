@@ -144,7 +144,7 @@ static int editing_punctuation(char value)
 }
 
 /**
- * @brief Copy rules with a single buffer and publish only after full preparation.
+ * @brief Copies nonempty rule data into one owned buffer before publishing the rules.
  * @param d A non-null, borrowed document on its UI thread.
  * @param rules Borrowing rules; NULL restores static C/C++ rules.
  * @return OK, ARGUMENT or MEMORY; if failed, the document state and settings are saved.
@@ -152,7 +152,7 @@ static int editing_punctuation(char value)
 tkui_status tkui_code_document_set_editing_rules(tkui_code_document *d,
                                                  const tkui_code_editing_rules *rules)
 {
-    tkui_code_editing_rules next;
+    tkui_code_editing_rules next = { 0 };
     size_t lengths[3], bytes = 0, i, j;
     const char *strings[3];
     const char **outputs[3];
@@ -167,7 +167,7 @@ tkui_status tkui_code_document_set_editing_rules(tkui_code_document *d,
     }
     else
     {
-        next = *rules;
+        next.auto_pair_count = rules->auto_pair_count;
         strings[0] = rules->line_comment;
         strings[1] = rules->block_comment_start;
         strings[2] = rules->block_comment_end;
@@ -216,24 +216,23 @@ tkui_status tkui_code_document_set_editing_rules(tkui_code_document *d,
             {
                 return TKUI_ERROR_MEMORY;
             }
-        }
-        cursor = owned;
-        for (i = 0; i < 3; ++i)
-        {
-            *outputs[i] = NULL;
-            if (lengths[i])
+            cursor = owned;
+            for (i = 0; i < 3; ++i)
             {
-                memcpy(cursor, strings[i], lengths[i] + 1);
-                *outputs[i] = cursor;
-                cursor += lengths[i] + 1;
+                if (lengths[i])
+                {
+                    memcpy(cursor, strings[i], lengths[i] + 1);
+                    *outputs[i] = cursor;
+                    cursor += lengths[i] + 1;
+                }
             }
-        }
-        next.auto_pairs = NULL;
-        if (rules->auto_pair_count)
-        {
-            /* The pair has only char fields: alignment of any byte address is allowed. */
-            memcpy(cursor, rules->auto_pairs, rules->auto_pair_count * sizeof(*rules->auto_pairs));
-            next.auto_pairs = (const tkui_code_auto_pair *)cursor;
+            if (rules->auto_pair_count)
+            {
+                /* Auto pairs contain only char fields and need no alignment padding. */
+                memcpy(
+                    cursor, rules->auto_pairs, rules->auto_pair_count * sizeof(*rules->auto_pairs));
+                next.auto_pairs = (const tkui_code_auto_pair *)cursor;
+            }
         }
     }
     tkui_free(d->owned_editing_rules);
@@ -1296,7 +1295,7 @@ static size_t mapped(code_edit_cursor *cursor,
  * @brief Apply the prepared replacements as the only history operation.
  * @param d A non-null, borrowed document on its UI thread.
  * @param edits Borrowing non-intersecting substitutions in the source coordinates, not NULL.
- * @param count A positive number of elements.
+ * @param count Number of edits, which must be positive.
  * @param group A non-zero value continues the previous input group.
  * @param preserve Preserves selections with offset through changes.
  * @param selections Ready-made selections in new coordinates, state.count of elements; NULL for
@@ -1317,6 +1316,10 @@ static tkui_status transact_selected(tkui_code_document *d,
     /* For non-intersecting separations, the anchor and the cart increase even with reverse separation. */
     code_edit_cursor anchors = { edits, count, 0, 0 };
     code_edit_cursor carets = anchors;
+    if (!count || !d->state.selections)
+    {
+        return TKUI_ERROR_ARGUMENT;
+    }
     next.root = tkui_code_rope_retain(d->state.root);
     next.count = preserve || selections ? d->state.count : count;
     next.selections = array(next.count, sizeof(*next.selections));
@@ -4232,7 +4235,7 @@ static tkui_status occurrence_word(const tkui_code_document *d, tkui_code_select
 }
 
 /**
- * @brief Finds the next literal occurrence without expanding the document into a line.
+ * @brief Finds the next literal occurrence with grapheme boundaries using a streaming byte scan.
  * @param scan The variable state of the CMP with a checked non-empty sample, not NULL.
  * @param match Mandatory straight selection output; preserved if no match.
  * @return 1 if the boundaries of the graphs match, otherwise 0; no memory is allocated.
@@ -4256,10 +4259,11 @@ static int occurrence_find(code_occurrence_scan *scan, tkui_code_selection *matc
         {
             scan->matched = pattern->prefix[scan->matched - 1];
         }
-        if (byte == pattern->text[scan->matched])
+        if (byte != pattern->text[scan->matched])
         {
-            ++scan->matched;
+            continue;
         }
+        ++scan->matched;
         if (scan->matched == pattern->length)
         {
             size_t first = scan->position - pattern->length;
@@ -4310,11 +4314,11 @@ static int occurrence_selected(const tkui_code_document *d, tkui_code_selection 
 }
 
 /**
- * @brief Selects segments of empty carts, adds or moves the match in both directions.
+ * @brief Expands empty carets to words and searches for a nonempty occurrence in either direction.
  * @param d The UI thread document is editable, not NULL.
  * @param command The search command; FIND_*_SELECTED replaces the entire set with a single
  *     match of the main selection or Unicode segment at the empty cart.
- * @return OK or MEMORY; canceling does not change text, selections, history, or revisions.
+ * @return OK on success, ARGUMENT for an empty selection set, or MEMORY on allocation failure.
  */
 static tkui_status select_occurrences(tkui_code_document *d, tkui_code_command command)
 {
@@ -4328,6 +4332,10 @@ static tkui_status select_occurrences(tkui_code_document *d, tkui_code_command c
                    command == TKUI_CODE_FIND_PREVIOUS_SELECTED;
     code_occurrence_pattern pattern = { NULL, NULL, 0 };
     code_occurrence_scan scan = { 0 };
+    if (!d->state.count)
+    {
+        return TKUI_ERROR_ARGUMENT;
+    }
     tkui_code_selection seed = d->state.selections[0], match, *selections = NULL;
     size_t i, j, count = 0, target = seed.caret;
     size_t active = previous ? 0 : d->state.count - 1;

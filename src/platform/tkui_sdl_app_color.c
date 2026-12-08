@@ -675,14 +675,14 @@ static void color_select_stop(color_dialog *dialog, int index)
  * @brief Inserts a stop with the interpolated color and opacity at the given position.
  * @param dialog Borrowed extended editor in gradient mode.
  * @param position Position in whole percent, from 0 to 100.
- * @return Nothing. At capacity, preserves the gradient.
+ * @return Nothing. Preserves the gradient if its stop count is invalid or at capacity.
  */
 static void color_insert_stop(color_dialog *dialog, int position)
 {
     tkui_color_editor_options *editor = dialog->editor;
     int index = editor->stop_count;
     tkui_gradient_stop stop;
-    if (index >= TKUI_GRADIENT_MAX_STOPS)
+    if (index < 2 || index >= TKUI_GRADIENT_MAX_STOPS)
     {
         return;
     }
@@ -780,7 +780,7 @@ static void color_drag(color_dialog *dialog, tkui_widget *track)
  * @param window Borrowed editor window, not NULL.
  * @param event Borrowed SDL event in window coordinates, not NULL.
  * @param context Borrowed color_dialog owned by the modal call.
- * @return Nonzero when an editor track or the eyedropper consumed the event.
+ * @return Nonzero when a visible track or the eyedropper consumes the event.
  */
 static int color_pointer(tkui_window *window, const tkui_sdl_event *event, void *context)
 {
@@ -842,7 +842,7 @@ static int color_pointer(tkui_window *window, const tkui_sdl_event *event, void 
         }
         horizontal = (x - bounds.left - edge) / (bounds.right - bounds.left - 2 * edge);
         vertical = (y - bounds.top - edge) / (bounds.bottom - bounds.top - 2 * edge);
-        if (track == dialog->gradient)
+        if (track == dialog->gradient && color_is_gradient(dialog))
         {
             int stop, nearest = dialog->active_stop;
             int position, distance;

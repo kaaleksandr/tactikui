@@ -868,7 +868,7 @@ static tkui_status scroll_view(tkui_widget *node, double horizontal, double vert
  * @param node A non-null, live editor on its UI thread.
  * @param key A copy of the key combination that is saved when replacing the keymap from the callback.
  * @param repeat A non-zero value means that the key is auto-repeated.
- * @return Team or platform status; forbidden user edits are ignored with OK.
+ * @return Command or platform status, including ARGUMENT for an unknown command.
  */
 static tkui_status code_action(tkui_widget *node, tkui_code_binding key, int repeat)
 {
@@ -986,7 +986,11 @@ static tkui_status code_action(tkui_widget *node, tkui_code_binding key, int rep
                 tkui_sdl_app_value_event(node, TKUI_CODE_COMMAND, key.command);
                 return TKUI_OK;
             }
-            return code_move(code, (tkui_code_command)key.command, key.extend, 1);
+            if (key.command >= TKUI_CODE_LEFT && key.command <= TKUI_CODE_SHRINK_SELECTION)
+            {
+                return code_move(code, (tkui_code_command)key.command, key.extend, 1);
+            }
+            return TKUI_ERROR_ARGUMENT;
     }
 }
 
@@ -1931,7 +1935,7 @@ static tkui_status set_fold_except_selected(const tkui_code_document *document,
 }
 
 /**
- * @brief Changes the selected wrappings after preparing the ranges and selections.
+ * @brief Applies a fold command after preparing replacement annotations and selections.
  * @param node Live UI thread editor under dispatch protection, not NULL.
  * @param collapsed A non-zero value collapses the blocks, a zero value unfolds them.
  * @param scope The rule of selecting the modifiable blocks.
@@ -1967,7 +1971,8 @@ static tkui_status fold_batch(tkui_widget *node,
         {
             return status;
         }
-        replace = copy != NULL || automatic_count != 0;
+        /* A NULL replacement clears the old folds only when the new set is empty. */
+        replace = copy != NULL || (!count && automatic_count);
         automatic_count = count - explicit_count;
         if (replace)
         {

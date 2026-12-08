@@ -1277,7 +1277,15 @@ tkui_status tkui_code_editor_set_keymap(tkui_widget *widget,
     return tkui_sdl_app_remember(widget->state.app, TKUI_OK);
 }
 
-/* The contract of the field, direction and result is described in tkui_code_editor.h. */
+/**
+ * @brief Selects the next match, wrapping once within the requested range.
+ * @param widget Borrowed live editor on its UI thread.
+ * @param pattern Borrowed NUL-terminated UTF-8 search pattern. NULL is invalid.
+ * @param flags Search options from TKUI_CODE_SEARCH_*.
+ * @param range Borrowed byte range or NULL to search the entire document.
+ * @param reverse Nonzero to search backward.
+ * @return 1 for a match, 0 for no match, or -1 on error.
+ */
 int tkui_code_editor_find_in_range(tkui_widget *widget,
                                    const char *pattern,
                                    unsigned flags,
@@ -1330,8 +1338,9 @@ int tkui_code_editor_find_in_range(tkui_widget *widget,
             from = offset < right ? tkui_code_document_next(d, offset) : wrap;
         }
     }
-    found = tkui_code_search_in_range(
-        d, pattern, flags, range, from, reverse, &match.anchor, &match.caret);
+    found = pattern ? tkui_code_search_in_range(
+                          d, pattern, flags, range, from, reverse, &match.anchor, &match.caret)
+                    : -1;
     if (found == 0 && from != wrap)
     {
         found = tkui_code_search_in_range(

@@ -101,7 +101,7 @@ static int app_modal_escape_closes(tkui_window *window);
  * @brief Deliver the EditLine input/focus after preparation and returns the absorption command.
  * @param widget Borrowed live EditLine under router dispatch_depth; not NULL.
  * @param notice The type of notification router.
- * @param event Borrowed snapshot or NULL outside EVENT.
+ * @param event Borrowed input snapshot. An event notice without a snapshot is ignored.
  * @param window Borrowed live canvas; not NULL.
  * @return 1 for the absorbed command, otherwise 0; errors are stored in window.input_status.
  */
@@ -6078,7 +6078,7 @@ static int app_edit_notify(tkui_widget *widget,
     {
         status = tkui_sdl_app_combo_popup_cancel(app);
     }
-    if (notice == TKUI_SDL_INPUT_EVENT)
+    if (notice == TKUI_SDL_INPUT_EVENT && event)
     {
         int number_handled = 0;
         uint64_t revision = tkui_edit_model_revision(edit->model);

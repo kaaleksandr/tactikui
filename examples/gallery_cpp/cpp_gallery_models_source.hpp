@@ -40,7 +40,7 @@ struct record_source
     }
 
     /**
-     * @brief Calculates the constant string ID of the current projection.
+     * @brief Calculates the stable record ID for a row of the current projection.
      * @param index Starting from zero.
      * @param context Window model, not nullptr.
      * @return The record number is in the range 1..1000000, or zero for an invalid string.
@@ -54,7 +54,8 @@ struct record_source
             return 0;
         }
         const int position = self.descending ? length - 1 - index : index;
-        return static_cast<tactik::list_view_item_id>(self.first + self.stride * position);
+        const auto row = static_cast<tactik::list_view_item_id>(position);
+        return self.first + self.stride * row;
     }
 
     /**

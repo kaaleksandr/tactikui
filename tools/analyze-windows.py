@@ -32,12 +32,15 @@ def main():
     reports.mkdir(exist_ok=True)
 
     def analyze(file):
-        """Run clang-tidy for file, print its saved diagnostics and return its exit code."""
+        """Analyze a source Path with MSVC CRT aliases and return clang-tidy's exit code."""
         name = file.name
         stdout = reports / f"{name}.txt"
         stderr = reports / f"{name}.stderr.txt"
         with stdout.open("wb") as out, stderr.open("wb") as err:
-            result = subprocess.run([tc.llvm / "clang-tidy.exe", "-p", build, file],
+            # SDL's analyzer macros use POSIX names for these two MSVC CRT functions.
+            result = subprocess.run([tc.llvm / "clang-tidy.exe", "-p", build,
+                                     "--extra-arg=-Dstrcasecmp=_stricmp",
+                                     "--extra-arg=-Dstrncasecmp=_strnicmp", file],
                                     env=tc.env, cwd=ROOT, stdout=out, stderr=err)
         print(stdout.read_text(encoding="utf-8", errors="replace"),
               stderr.read_text(encoding="utf-8", errors="replace"),
