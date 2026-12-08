@@ -181,19 +181,19 @@ def sway_client(environment):
 
 
 def sway_host(environment):
-    """@brief Waiting for the registration of the only managed host-window in the nested Sway.
-    @param environment A custom Xvfb environment with a separate Openbox.
-    @return XID host string 900×650; RuntimeError when timeout is ten seconds.
+    """@brief Wait for Openbox to manage the single nested Sway output before starting Fcitx.
+    @param environment Private Xvfb environment shared by Openbox and Sway.
+    @return Host XID as a string. Raises RuntimeError after ten seconds without a unique client.
     """
     deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
+    while True:
         windows = command(environment, "xprop", "-root", "_NET_CLIENT_LIST")
-        for window in re.findall(r"0x[0-9a-fA-F]+", windows):
-            host = geometry(environment, window)
-            if host["WIDTH"] == 900 and host["HEIGHT"] == 650:
-                return window
+        clients = re.findall(r"0x[0-9a-fA-F]+", windows)
+        if len(clients) == 1:
+            return clients[0]
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Expected one managed Sway host window. Last reply: " + windows)
         time.sleep(0.05)
-    raise RuntimeError("Private Sway host window did not map")
 
 
 def wayland_candidates(environment, host, field, baseline, output):
@@ -234,18 +234,19 @@ def wayland_candidates(environment, host, field, baseline, output):
 
 
 def start_sway(environment, prefix, session, log):
-    """@brief Runs a separate Sway with text-input-v3 on X11 backend and pixman.
-    @param environment Custom variable environment; gets SWAYSOCK/WAYLAND_DISPLAY.
-    @param prefix The usr directory of the installed or extracted Sway/Fcitx.
-    @param session Private temporary folder for configuration and runtime.
-    @param log Opened own magazine compositor.
-    @return A custom Popen; on failure of readiness releases the process and throws the exception.
+    """@brief Start a private Sway compositor at the X11 backend's default output size.
+    @param environment Private X11 environment updated with SWAYSOCK and WAYLAND_DISPLAY.
+    @param prefix Installation prefix containing bin/sway.
+    @param session Temporary directory containing the private runtime directory.
+    @param log Open file for compositor output, owned by the caller.
+    @return Running Popen owned by the caller. Stops Sway and raises on startup failure.
     """
     environment.update(WLR_BACKENDS="x11", WLR_RENDERER="pixman", WLR_X11_OUTPUTS="1")
     environment.pop("SDL_IM_MODULE", None)
     config = session / "sway.conf"
+    # Setting a custom mode at startup can leave the wlroots X11 window unmapped.
     config.write_text(
-        'xwayland disable\noutput * mode 900x650\n'
+        'xwayland disable\n'
         'for_window [title="Tactik real IME"] floating enable\n'
         'for_window [title="Tactik real IME"] resize set 800 500\n'
         'for_window [title="Tactik real IME"] move position 40 60\n', encoding="utf-8")
@@ -297,9 +298,9 @@ def candidates(environment, client, field, output):
 
 
 def run_session(arguments):
-    """@brief Checks preedit, undo, move candidates, commit and undo in a private session.
-    @param arguments Checked executable, ime_prefix, output and driver paths from CLI.
-    @return Zero if all checks are completed; exclude if any fail.
+    """@brief Check real Pinyin composition and candidate placement on a private display.
+    @param arguments Parsed driver, executable, IME prefix and artifact directory.
+    @return Zero on success. Raises an exception if session setup or an acceptance check fails.
     """
     prefix = arguments.ime_prefix
     output = arguments.output
@@ -362,6 +363,7 @@ def run_session(arguments):
                 engine_arguments = [str(prefix / "bin" / "fcitx5"), "-D"]
                 if arguments.driver == "wayland":
                     compositor = start_sway(environment, prefix, session, compositor_log)
+                    window = sway_host(environment)
                 else:
                     engine_arguments.append("--disable=wayland")
                 engine = subprocess.Popen(engine_arguments, env=environment,
@@ -389,8 +391,6 @@ def run_session(arguments):
                 field = [int(value) for value in ready.split("\t")[1:]]
                 if arguments.driver == "wayland":
                     sway_client(environment)
-                    # WM_NAME wlroots may be missing; look for your host in the EWMH client list.
-                    window = sway_host(environment)
                     command(environment, "swaymsg", '[title="Tactik real IME"] focus')
                 else:
                     window = command(environment, "xdotool", "search", "--sync", "--onlyvisible",
