@@ -197,7 +197,7 @@ struct demo
 
 #ifdef TACTIK_EXAMPLE_SMOKE
     /**
-     * @brief Checks related components, event delivery, Unicode, windows, and images.
+     * @brief Checks gallery interactions and batches control changes that only need the final layout.
      * @return true if the actions changed the actual components as expected.
      */
     bool exercise() noexcept
@@ -220,8 +220,22 @@ struct demo
         }
         ui.check(ui.unit_type.current_index(0));
         ui.check(ui.status_line.text(L"Unit is ready for deployment."));
-        if (!models.exercise(ui.window, ui.tabs, records) || !controls.exercise() ||
-            !windows.smoke(ui))
+        if (!models.exercise(ui.window, ui.tabs, records))
+        {
+            return false;
+        }
+
+        // The cell editor above needs current bounds. The control checks read properties and events.
+        ui.window.clear_status();
+        const auto batch = ui.window.begin_update().status();
+        ui.check(batch);
+        if (batch != TKUI_OK)
+        {
+            return false;
+        }
+        const bool controls_ok = controls.exercise();
+        ui.check(ui.window.end_update().status());
+        if (!controls_ok || ui.result != TKUI_OK || !windows.smoke(ui))
         {
             return false;
         }
