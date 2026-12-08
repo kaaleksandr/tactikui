@@ -1,0 +1,42 @@
+name: Publish SDK release
+
+"on":
+    push:
+        tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+    contents: read
+
+jobs:
+    linux:
+        if: ${{ !github.event.deleted }}
+        uses: ./.github/workflows/linux.yml
+        with:
+            release: true
+
+    windows:
+        if: ${{ !github.event.deleted }}
+        uses: ./.github/workflows/windows.yml
+        with:
+            release: true
+
+    publish:
+        needs: [linux, windows]
+        runs-on: ubuntu-latest
+        permissions:
+            actions: read
+            contents: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Publish the tested SDKs for this tag
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  for target in linux-x86_64 windows-x86 windows-x64; do
+                      gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+                          --name "sdk-$target" --dir build/release
+                  done
+                  python3 tools/publish-release.py "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"

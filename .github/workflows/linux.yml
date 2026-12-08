@@ -2,14 +2,21 @@ name: Linux core and integration modules
 
 "on":
     push:
+        branches: ['**']
+        tags-ignore: ['v[0-9]+.[0-9]+.[0-9]+']
     pull_request:
     workflow_dispatch:
+    workflow_call:
+        inputs:
+            release:
+                type: boolean
+                default: false
 
 permissions:
     contents: read
 
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
+    group: ${{ github.workflow }}-linux-${{ github.ref }}
     cancel-in-progress: true
 
 defaults:
@@ -252,6 +259,20 @@ jobs:
                   cmake -S tests/sdl_consumer/reject -B build/sdl-reject-component -G Ninja \
                       "-DCMAKE_PREFIX_PATH=$GITHUB_WORKSPACE/build/sdl-relocated" \
                       -DTACTIK_REJECT_KIND=component
+
+            - name: Prepare release SDK
+              if: inputs.release && matrix.driver == 'x11'
+              run: python3 tools/prepare-release.py build/linux-integration --tag "$GITHUB_REF_NAME"
+
+            - name: Upload release SDK
+              if: inputs.release && matrix.driver == 'x11'
+              uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+              with:
+                  name: sdk-linux-x86_64
+                  path: build/release/*.tar.gz
+                  if-no-files-found: error
+                  compression-level: 0
+                  overwrite: true
 
             - name: Upload integration diagnostics
               if: always()

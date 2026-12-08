@@ -2,14 +2,21 @@ name: Windows validation
 
 "on":
     push:
+        branches: ['**']
+        tags-ignore: ['v[0-9]+.[0-9]+.[0-9]+']
     pull_request:
     workflow_dispatch:
+    workflow_call:
+        inputs:
+            release:
+                type: boolean
+                default: false
 
 permissions:
     contents: read
 
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
+    group: ${{ github.workflow }}-windows-${{ github.ref }}
     cancel-in-progress: true
 
 env:
@@ -66,6 +73,20 @@ jobs:
               run: |
                   mkdir -p build/ci/logs
                   python .github/workflows/build_sdl_package.py 2>&1 | tee "build/ci/logs/sdl-$CI_ARCHITECTURE.txt"
+
+            - name: Prepare release SDK
+              if: inputs.release
+              run: python tools/prepare-release.py "build/ci/sdl-$CI_ARCHITECTURE" --tag "$GITHUB_REF_NAME"
+
+            - name: Upload release SDK
+              if: inputs.release
+              uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+              with:
+                  name: sdk-windows-${{ matrix.architecture }}
+                  path: build/release/*.zip
+                  if-no-files-found: error
+                  compression-level: 0
+                  overwrite: true
 
             - name: Upload SDL and package diagnostics
               if: always()
