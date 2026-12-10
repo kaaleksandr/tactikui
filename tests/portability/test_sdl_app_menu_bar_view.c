@@ -208,7 +208,7 @@ static void compact_pixels(const char *path)
 }
 
 /**
- * @brief Checks preset and custom colors, disabled states, and solid high-contrast focus.
+ * @brief Checks the fill, relief, disabled states, and solid high-contrast focus.
  * @param path Borrowed existing UTF-8 font fixture; not NULL.
  * @return Returns nothing; the source model and framebuffer are released.
  */
@@ -267,8 +267,15 @@ static void palettes(const char *path)
                                                                amount,
                                                                amount);
                             draw(view, &paint, pixels, NULL);
-                            CHECK((pixels[(size_t)30 * FRAME_WIDTH + bounds.left + 2] &
+                            /* Sample the solid part of the title between its bevel and caption. */
+                            CHECK((pixels[(size_t)30 * FRAME_WIDTH + bounds.left + 4] &
                                    0xffffffu) == colors.fill);
+                            if (theme.surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC && enabled &&
+                                !paint.high_contrast && amount == 255)
+                            {
+                                CHECK((pixels[(size_t)30 * FRAME_WIDTH + bounds.left + 2] &
+                                       0xffffffu) != colors.fill);
+                            }
                         }
                     }
                 }

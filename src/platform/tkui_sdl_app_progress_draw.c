@@ -145,7 +145,7 @@ static tkui_sdl_status progress_draw_sprite_text(tkui_raster_surface *surface,
 }
 
 /**
- * @brief Draws the track and nonempty fill segment with optional sprites, then draws the caption.
+ * @brief Draws the recessed or sprite track and nonempty fill segment, then draws the caption.
  * @param surface Borrowed framebuffer with active clip; not NULL.
  * @param window Borrowed live window; not NULL, resources retained by SDK guard.
  * @param node A placed ProgressBar with a committed caption; not NULL.
@@ -188,7 +188,14 @@ tkui_sdl_status tkui_sdl_app_progress_draw(tkui_raster_surface *surface,
     track_sprite = tkui_sdl_app_sprite_draw(
         surface, window, node, &placement.track, TKUI_SPRITE_TRACK, state, 0, 0);
     if (!track_sprite &&
-        !tkui_raster_box(surface, &placement.track, colors.track, colors.border, placement.radius))
+        !tkui_raster_theme_box(surface,
+                               &placement.track,
+                               colors.track,
+                               colors.border,
+                               placement.radius,
+                               enabled && !node->state.app->state.high_contrast ? theme : NULL,
+                               tkui_sdl_app_px(window, 3),
+                               TKUI_RELIEF_INSET))
     {
         return TKUI_SDL_PLATFORM;
     }

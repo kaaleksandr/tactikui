@@ -19,7 +19,7 @@ static void bar_draw_clip(tkui_raster_surface *surface, const tkui_core_rect *bo
 }
 
 /**
- * @brief Draws a snapshot of horizontal points with common palette, shapes and caption renderer.
+ * @brief Draws horizontal menu items with their current colors, relief and captions.
  * @param view Borrowed prepared snapshot; not NULL, models/font live until returned.
  * @param paint Borrowed permitted scene; selected/current and opened are set as permanent IDs.
  * @param background The actual RGB background of the entire string, already resolved by the caller for HC.
@@ -35,7 +35,8 @@ tkui_status tkui_sdl_menu_bar_view_draw(const tkui_sdl_menu_bar_view *view,
 {
     tkui_raster_surface clipped;
     tkui_core_rect clip;
-    int index, focus_drawn = 0, radius;
+    const tkui_theme *relief_theme;
+    int index, focus_drawn = 0, radius, depth;
     double requested_radius;
     if (!view || !paint || !tkui_core_theme_valid(paint->theme) ||
         !tkui_core_style_valid(paint->style) || !(paint->scale > 0 && paint->scale <= 512) ||
@@ -60,6 +61,8 @@ tkui_status tkui_sdl_menu_bar_view_draw(const tkui_sdl_menu_bar_view *view,
                  : paint->theme->radius < 4 ? paint->theme->radius
                                             : 4);
     radius = requested_radius >= 32767 ? 32767 : (int)(requested_radius + 0.5);
+    depth = (int)(paint->scale * 2 + 0.5);
+    relief_theme = paint->high_contrast ? NULL : paint->theme;
     if (!tkui_raster_box(&clipped, &view->bounds, background, background, 0))
     {
         return TKUI_ERROR_PLATFORM;
@@ -71,6 +74,10 @@ tkui_status tkui_sdl_menu_bar_view_draw(const tkui_sdl_menu_bar_view *view,
         tkui_core_rect row;
         tkui_menu_colors colors;
         int available = paint->enabled && item->enabled;
+        int opened = paint->opened == item->id;
+        int hover = tkui_motion_sample(&item->hover_motion, paint->now);
+        int pressed = tkui_motion_sample(&item->press_motion, paint->now);
+        int relief = available ? (opened ? 255 : hover) * (255 - pressed) / 255 - pressed : 0;
         if (!tkui_core_menu_bar_project_item(&view->bounds, item->left, item->right, &row))
         {
             return TKUI_ERROR_FORMAT;
@@ -85,10 +92,11 @@ tkui_status tkui_sdl_menu_bar_view_draw(const tkui_sdl_menu_bar_view *view,
                                            background,
                                            paint->high_contrast,
                                            available,
-                                           paint->opened == item->id,
-                                           tkui_motion_sample(&item->hover_motion, paint->now),
-                                           tkui_motion_sample(&item->press_motion, paint->now));
-        if (!tkui_raster_box(&title, &row, colors.fill, colors.fill, radius))
+                                           opened,
+                                           hover,
+                                           pressed);
+        if (!tkui_raster_theme_box(
+                &title, &row, colors.fill, colors.fill, radius, relief_theme, depth, relief))
         {
             return TKUI_ERROR_PLATFORM;
         }

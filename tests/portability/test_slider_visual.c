@@ -217,7 +217,7 @@ static void transactions(void)
 }
 
 /**
- * @brief Checks all palettes, contrast, intermediate states, style, disabled and HC.
+ * @brief Checks all palettes, including the recessed track, contrast, style, disabled and HC.
  * @return Nothing is returned; the source themes/styles are not changed and no resources are created.
  */
 static void palettes(void)
@@ -247,7 +247,14 @@ static void palettes(void)
             style.override_mask = 0;
             normal = tkui_core_slider_colors(&appearance, 0, 0);
             pressed = tkui_core_slider_colors(&appearance, 255, 255);
-            CHECK(normal.track == theme.control_border && normal.active == theme.accent);
+            CHECK(normal.track ==
+                  (preset == TKUI_THEME_NEUMORPHIC ? theme.surface : theme.control_border));
+            CHECK(normal.track_border == theme.control_border && normal.active == theme.accent);
+            if (preset == TKUI_THEME_NEUMORPHIC)
+            {
+                CHECK(tkui_color_contrast(normal.track_border, normal.track) >= 3.0);
+                CHECK(tkui_color_contrast(normal.track_border, appearance.background) >= 3.0);
+            }
             CHECK(normal.knob == (dark ? theme.text : theme.surface_raised));
             for (amount = 0; amount <= 255; amount += 51)
             {
@@ -288,6 +295,7 @@ static void palettes(void)
                 label = tkui_core_slider_tick_colors(&appearance, 1);
                 CHECK(!memcmp(&own, &normal, sizeof(normal)));
                 CHECK(!memcmp(&own_label, &label, sizeof(label)));
+                CHECK(normal.track == theme.control_border);
                 CHECK(label.text == theme.accent_text && label.selection == theme.accent);
                 style.override_mask = TKUI_STYLE_BACKGROUND | TKUI_STYLE_BORDER | TKUI_STYLE_TEXT;
             }

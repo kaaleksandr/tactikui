@@ -75,6 +75,66 @@ int tkui_raster_box_gradient(tkui_raster_surface *surface,
                              uint32_t border,
                              int radius);
 
+/** @brief Surface relief endpoints for the signed animation range. */
+enum
+{
+    TKUI_RELIEF_INSET = -255,
+    TKUI_RELIEF_FLAT = 0,
+    TKUI_RELIEF_RAISED = 255
+};
+
+/**
+ * @brief Draws a themed rounded box with optional soft, directional lighting.
+ * @param surface Borrowed framebuffer; requirements are the same as for tkui_raster_box.
+ * @param shape Full geometry in physical pixels; not NULL, strictly positive dimensions.
+ * @param top RGB top fill.
+ * @param bottom RGB bottom fill.
+ * @param border RGB outline, preserved when applying relief.
+ * @param radius Corner radius in physical pixels; limited as in tkui_raster_box.
+ * @param theme Borrowed effective theme or NULL for flat rendering.
+ * @param depth Blur width in physical pixels; non-positive values use flat rendering.
+ * @param relief Signed strength from TKUI_RELIEF_INSET to TKUI_RELIEF_RAISED, clamped.
+ * @param gutter Available exterior space on each side in physical pixels, independent of dirty
+ * clip; zero or a negative value confines the effect to the fill.
+ * @return 1 for success or empty clip; 0 for invalid arguments without writing.
+ * @note Raised shadows fade within the supplied gutter and always respect the framebuffer clip.
+ */
+int tkui_raster_theme_box_gradient(tkui_raster_surface *surface,
+                                   const tkui_core_rect *shape,
+                                   uint32_t top,
+                                   uint32_t bottom,
+                                   uint32_t border,
+                                   int radius,
+                                   const tkui_theme *theme,
+                                   int depth,
+                                   int relief,
+                                   int gutter);
+
+/**
+ * @brief Draws a solid rounded fill with themed lighting confined to the body.
+ * @param surface Borrowed framebuffer; requirements are the same as for tkui_raster_box.
+ * @param shape Full geometry in physical pixels; not NULL, strictly positive dimensions.
+ * @param fill RGB fill.
+ * @param border RGB outline, preserved when applying relief.
+ * @param radius Corner radius in physical pixels; limited as in tkui_raster_box.
+ * @param theme Borrowed effective theme or NULL for flat rendering.
+ * @param depth Blur width in physical pixels; non-positive values use flat rendering.
+ * @param relief Signed strength from TKUI_RELIEF_INSET to TKUI_RELIEF_RAISED, clamped.
+ * @return 1 for success or empty clip; 0 for invalid arguments without writing.
+ */
+static inline int tkui_raster_theme_box(tkui_raster_surface *surface,
+                                        const tkui_core_rect *shape,
+                                        uint32_t fill,
+                                        uint32_t border,
+                                        int radius,
+                                        const tkui_theme *theme,
+                                        int depth,
+                                        int relief)
+{
+    return tkui_raster_theme_box_gradient(
+        surface, shape, fill, fill, border, radius, theme, depth, relief, 0);
+}
+
 /**
  * @brief Draws a circle with a one-pixel border, center in the shape and diameter of the smaller side.
  * @param surface Borrowed variable framebuffer; not NULL.

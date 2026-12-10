@@ -237,7 +237,7 @@ static uint32_t *pixels(scene *value)
 }
 
 /**
- * @brief Compares the semantic palette with the current flag, including style/HC/error.
+ * @brief Compares the semantic palette at the final rendered indicator coordinates.
  * @param value Live visible scene without hover/press; not NULL.
  * @param widget Placed Checkbox/Radio of this scene; not NULL.
  * @return Returns nothing; snapshot is released before return.
@@ -246,7 +246,7 @@ static void palette_pixels(scene *value, tkui_widget *widget)
 {
     tkui_choice_appearance appearance;
     tkui_choice_colors colors;
-    tkui_core_rect box = widget->button->choice_layout.indicator;
+    tkui_core_rect box;
     uint32_t *image;
     int width = value->window->size.pixel_width;
     appearance.theme = &value->app->state.effective_theme;
@@ -262,6 +262,7 @@ static void palette_pixels(scene *value, tkui_widget *widget)
     colors = tkui_core_choice_colors(&appearance, 0, 0);
     CHECK(tkui_sdl_canvas_invalidate(value->window->canvas, NULL) == TKUI_SDL_OK);
     image = pixels(value);
+    box = widget->button->choice_layout.indicator;
     if (image && box.right > box.left && box.bottom > box.top)
     {
         tkui_core_rect bounds = widget->state.layout_bounds;

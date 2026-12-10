@@ -1253,11 +1253,14 @@ static int chart_draw_details(tkui_raster_surface *surface,
     card.right = card.left + width;
     card.top = available.top;
     card.bottom = card.top + height + 2 * gap;
-    if (!tkui_raster_box(surface,
-                         &card,
-                         colors->background,
-                         border,
-                         tkui_raster_internal_min(placement->radius, gap)))
+    if (!tkui_raster_theme_box(surface,
+                               &card,
+                               colors->background,
+                               border,
+                               tkui_raster_internal_min(placement->radius, gap),
+                               node->state.app->state.high_contrast ? NULL : theme,
+                               tkui_sdl_app_px(window, 5),
+                               TKUI_RELIEF_RAISED))
     {
         return 0;
     }
@@ -1287,6 +1290,14 @@ static int chart_draw_details(tkui_raster_surface *surface,
     return 1;
 }
 
+/**
+ * @brief Draws the chart panel, plot, legend, focus, and category details when visible.
+ * @param surface Borrowed framebuffer with ancestor and dirty clip; not NULL.
+ * @param window Borrowed live window with the current DPI and keyboard focus; not NULL.
+ * @param node Borrowed placed Chart with committed data and layout; not NULL.
+ * @param now Current animation time in milliseconds modulo 2^32.
+ * @return SDL_OK when drawn or compact geometry leaves the plot empty, or a rendering error.
+ */
 tkui_sdl_status tkui_sdl_app_chart_draw(tkui_raster_surface *surface,
                                         const tkui_window *window,
                                         const tkui_widget *node,
@@ -1304,7 +1315,16 @@ tkui_sdl_status tkui_sdl_app_chart_draw(tkui_raster_surface *surface,
     int placed = chart_place(node, window, &placement);
 
     chart_palette(node, &colors);
-    if (!tkui_raster_box(surface, &bounds, colors.background, colors.border, placement.radius))
+    if (!tkui_raster_theme_box(surface,
+                               &bounds,
+                               colors.background,
+                               colors.border,
+                               placement.radius,
+                               colors.enabled && !node->state.app->state.high_contrast
+                                   ? &node->state.app->state.effective_theme
+                                   : NULL,
+                               tkui_sdl_app_px(window, 5),
+                               TKUI_RELIEF_RAISED))
     {
         return TKUI_SDL_PLATFORM;
     }

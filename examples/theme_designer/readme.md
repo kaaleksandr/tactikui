@@ -25,13 +25,15 @@ For a standalone build, run `examples/theme_designer/build.cmd` on Windows or
 1. Select any light or dark preset and click **Apply preset**, or use **Open theme** to load
    an existing `.tktheme` document.
 2. Edit all semantic colors under **Palette**, or open **Type & Layout** to change
-   fonts, spacing, control height and corner radius. The contrast readout shows text on
-   the surface, text on the accent and the control border against the surface.
+   fonts, spacing, control height and corner radius. Select **Neumorphic surfaces** to
+   preview soft highlights and inset shadows. The contrast readout shows text on the
+   surface, text on the accent and the control border against the surface.
 3. Use the spectrum, hue slider, HEX input, RGB fields or custom swatches to pick a color.
    The controls in **Theme Preview** follow the draft. **Cancel** or Escape restores the
    original color. **OK** confirms the change.
 4. Click **Save theme** to keep an editable copy. A `.tktheme` file is UTF-8 text with a
    `TactikUI Theme 1` header and one `key=value` line per property. Colors use `#RRGGBB`.
+   The optional `surface_effect=neumorphic` property enables the surface effect when loaded.
 5. Select **C99** or **C++14**, then click **Copy source**. Paste the generated function into
    a translation unit linked against Tactik UI. Call `apply_custom_theme(app)` after creating
    your application and check its return status.

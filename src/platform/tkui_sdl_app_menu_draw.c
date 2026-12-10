@@ -124,7 +124,7 @@ static void menu_draw_arrow(const tkui_sdl_menu_paint *paint,
 }
 
 /**
- * @brief Draws visible popup rows and optional shortcut backgrounds within the dirty clip.
+ * @brief Draws the popup surface, visible rows and shortcut backgrounds within the dirty clip.
  * @param view Borrowed prepared level snapshot; not NULL.
  * @param paint Borrowed scene with allowed theme/style and scale 0..512, excluding 0.
  * @param surface A customizable framebuffer of view size with allowed pixels/stride/alpha; not NULL.
@@ -137,8 +137,9 @@ tkui_status tkui_sdl_menu_view_draw(const tkui_sdl_menu_view *view,
     tkui_raster_surface rows;
     tkui_core_rect bounds, body, clip;
     tkui_menu_colors colors;
+    const tkui_theme *relief_theme;
     tkui_color panel_border;
-    int radius, selection_radius, gutter, index;
+    int radius, selection_radius, gutter, panel_depth, row_depth, index;
     if (!view || !paint || !tkui_core_theme_valid(paint->theme) ||
         !tkui_core_style_valid(paint->style) || !(paint->scale > 0 && paint->scale <= 512) ||
         !tkui_raster_internal_surface_clip(surface, &clip) ||
@@ -163,6 +164,9 @@ tkui_status tkui_sdl_menu_view_draw(const tkui_sdl_menu_view *view,
                            ? radius
                            : tkui_raster_internal_min(radius, menu_draw_pixels(paint, 4));
     gutter = menu_draw_pixels(paint, 2);
+    panel_depth = menu_draw_pixels(paint, 5);
+    row_depth = menu_draw_pixels(paint, 2);
+    relief_theme = paint->high_contrast ? NULL : paint->theme;
     panel_border = colors.border;
     if (!paint->high_contrast && paint->theme->panel_border &&
         !(paint->style->override_mask & (TKUI_STYLE_BORDER | TKUI_STYLE_BACKGROUND)))
@@ -170,7 +174,14 @@ tkui_status tkui_sdl_menu_view_draw(const tkui_sdl_menu_view *view,
         panel_border = paint->theme->panel_border;
     }
     tkui_raster_fill(surface, colors.background);
-    tkui_raster_box(surface, &bounds, colors.background, panel_border, radius);
+    tkui_raster_theme_box(surface,
+                          &bounds,
+                          colors.background,
+                          panel_border,
+                          radius,
+                          relief_theme,
+                          panel_depth,
+                          TKUI_RELIEF_RAISED);
     if (surface->width <= 2 * (int64_t)view->metrics.inset ||
         surface->height <= 2 * (int64_t)view->metrics.inset)
     {
@@ -190,6 +201,8 @@ tkui_status tkui_sdl_menu_view_draw(const tkui_sdl_menu_view *view,
         tkui_status status;
         int hover = tkui_motion_sample(&item->hover_motion, paint->now);
         int pressed = tkui_motion_sample(&item->press_motion, paint->now);
+        int selected = item->id == paint->selected || item->id == paint->opened;
+        int enabled = item->enabled && paint->enabled;
         tkui_core_menu_project_row(&view->metrics, item->kind, item->offset, view->top, &row);
         if (row.top >= rows.clip.bottom)
         {
@@ -213,14 +226,8 @@ tkui_status tkui_sdl_menu_view_draw(const tkui_sdl_menu_view *view,
             }
             continue;
         }
-        colors = tkui_core_menu_colors(paint->theme,
-                                       paint->style,
-                                       paint->high_contrast,
-                                       1,
-                                       item->enabled && paint->enabled,
-                                       item->id == paint->selected || item->id == paint->opened,
-                                       hover,
-                                       pressed);
+        colors = tkui_core_menu_colors(
+            paint->theme, paint->style, paint->high_contrast, 1, enabled, selected, hover, pressed);
         visual = row;
         visual.left += tkui_raster_internal_min(gutter, (row.right - row.left) / 2);
         visual.right -= tkui_raster_internal_min(gutter, (row.right - row.left) / 2);
@@ -228,7 +235,15 @@ tkui_status tkui_sdl_menu_view_draw(const tkui_sdl_menu_view *view,
         visual.bottom -= tkui_raster_internal_min(gutter, (row.bottom - row.top) / 2);
         if (visual.right > visual.left && visual.bottom > visual.top)
         {
-            tkui_raster_box(&rows, &visual, colors.fill, colors.fill, selection_radius);
+            int relief = enabled ? (selected ? 255 : hover) * (255 - pressed) / 255 - pressed : 0;
+            tkui_raster_theme_box(&rows,
+                                  &visual,
+                                  colors.fill,
+                                  colors.fill,
+                                  selection_radius,
+                                  relief_theme,
+                                  row_depth,
+                                  relief);
         }
         status = menu_draw_icon(item, paint, &columns.icon, colors.text, &rows);
         if (status == TKUI_OK && item->text.view)

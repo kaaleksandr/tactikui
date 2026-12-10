@@ -161,7 +161,7 @@ tkui_status tkui_sdl_combo_view_prepare(tkui_sdl_combo_view *view, int width, in
 }
 
 /**
- * @brief Copy UTF-8 strings and create a common font before publishing the snapshot.
+ * @brief Copy UTF-8 strings and resolve the popup font and radius before publishing the snapshot.
  * @param model A valid borrowed item model, not NULL.
  * @param options The theme/style/scale/font/geometry parameters to check; not NULL.
  * @param result Mandatory possessive output; NULL on error and empty list.
@@ -217,9 +217,11 @@ tkui_status tkui_sdl_combo_view_create(const tkui_combo_model *model,
     }
     view->padding =
         pixels(view, view->style.override_mask & TKUI_STYLE_PADDING ? view->style.padding : 8);
-    view->radius = pixels(view,
-                          view->style.override_mask & TKUI_STYLE_RADIUS ? view->style.radius
-                                                                        : view->theme.radius);
+    view->radius = view->high_contrast
+                       ? 0
+                       : pixels(view,
+                                view->style.override_mask & TKUI_STYLE_RADIUS ? view->style.radius
+                                                                              : view->theme.radius);
     status = tkui_sdl_app_font_open(NULL,
                                     options->theme,
                                     options->style,
@@ -412,7 +414,7 @@ int tkui_sdl_combo_view_tick(tkui_sdl_combo_view *view, uint32_t now)
 }
 
 /**
- * @brief Draws visible lines with ready layouts in the current scroll coordinates.
+ * @brief Draws the popup surface and visible rows in the current scroll coordinates.
  * @param view Prepared non-changeable snapshot, not NULL.
  * @param surface Framebuffer not less than viewport, not NULL.
  * @param now Monotonic time for sample hover/press.
@@ -424,7 +426,8 @@ tkui_status tkui_sdl_combo_view_draw(const tkui_sdl_combo_view *view,
 {
     tkui_core_rect bounds;
     tkui_menu_colors colors;
-    int index;
+    const tkui_theme *relief_theme;
+    int depth, index;
     if (!view || !surface || surface->width < view->width || surface->height < view->height)
     {
         return TKUI_ERROR_ARGUMENT;
@@ -436,8 +439,17 @@ tkui_status tkui_sdl_combo_view_draw(const tkui_sdl_combo_view *view,
     bounds.left = bounds.top = 0;
     bounds.right = view->width;
     bounds.bottom = view->height;
+    relief_theme = view->high_contrast ? NULL : &view->theme;
+    depth = pixels(view, 2);
     colors = tkui_core_menu_colors(&view->theme, &view->style, view->high_contrast, 1, 1, 0, 0, 0);
-    if (!tkui_raster_box(surface, &bounds, colors.background, colors.border, view->radius))
+    if (!tkui_raster_theme_box(surface,
+                               &bounds,
+                               colors.background,
+                               colors.border,
+                               view->radius,
+                               relief_theme,
+                               pixels(view, 5),
+                               TKUI_RELIEF_RAISED))
     {
         return TKUI_ERROR_ARGUMENT;
     }
@@ -445,20 +457,25 @@ tkui_status tkui_sdl_combo_view_draw(const tkui_sdl_combo_view *view,
     {
         const tkui_sdl_combo_row *row = view->rows + index;
         tkui_status status;
+        int selected = index == view->selected;
+        int hover = tkui_motion_sample(&row->hover, now);
+        int pressed = tkui_motion_sample(&row->press, now);
+        int relief = (selected ? 255 : hover) * (255 - pressed) / 255 - pressed;
         bounds = row_bounds(view, index);
         if (bounds.right <= bounds.left || bounds.bottom <= bounds.top)
         {
             continue;
         }
-        colors = tkui_core_menu_colors(&view->theme,
-                                       &view->style,
-                                       view->high_contrast,
-                                       1,
-                                       1,
-                                       index == view->selected,
-                                       tkui_motion_sample(&row->hover, now),
-                                       tkui_motion_sample(&row->press, now));
-        if (!tkui_raster_box(surface, &bounds, colors.fill, colors.fill, view->radius))
+        colors = tkui_core_menu_colors(
+            &view->theme, &view->style, view->high_contrast, 1, 1, selected, hover, pressed);
+        if (!tkui_raster_theme_box(surface,
+                                   &bounds,
+                                   colors.fill,
+                                   colors.fill,
+                                   view->radius,
+                                   relief_theme,
+                                   depth,
+                                   relief))
         {
             return TKUI_ERROR_ARGUMENT;
         }

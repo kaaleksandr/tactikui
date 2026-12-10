@@ -213,7 +213,7 @@ constexpr status error_format = TKUI_ERROR_FORMAT;
 constexpr status error_unsupported = TKUI_ERROR_UNSUPPORTED;
 }
 
-/** @brief Ready-made palettes with gold, blue, turquoise, olive and red colors. */
+/** @brief Built-in themes, each with a light and dark variant. */
 namespace theme_presets
 {
 constexpr theme_preset gold = TKUI_THEME_GOLD;
@@ -222,6 +222,7 @@ constexpr theme_preset turquoise = TKUI_THEME_TURQUOISE;
 constexpr theme_preset olive = TKUI_THEME_OLIVE;
 constexpr theme_preset red = TKUI_THEME_RED;
 constexpr theme_preset tactical = TKUI_THEME_TACTICAL;
+constexpr theme_preset neumorphic = TKUI_THEME_NEUMORPHIC;
 constexpr int count = TKUI_THEME_PRESET_COUNT;
 }
 

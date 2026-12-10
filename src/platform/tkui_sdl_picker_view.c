@@ -257,6 +257,14 @@ static int picker_arrow(const tkui_sdl_picker_view *view,
     return tkui_raster_stroke(surface, &arrow, points, thickness, color);
 }
 
+/**
+ * @brief Draws the picker field, arrow, caption and keyboard focus.
+ * @param view Borrowed prepared picker snapshot; not NULL.
+ * @param surface Borrowed framebuffer with ancestor and dirty clip; not NULL.
+ * @param now Current animation time in milliseconds modulo 2^32.
+ * @param focused Non-zero draws the keyboard focus indicator when enabled.
+ * @return OK for a rendered or clipped field, ARGUMENT for invalid input, or a render error.
+ */
 tkui_status tkui_sdl_picker_view_draw(const tkui_sdl_picker_view *view,
                                       tkui_raster_surface *surface,
                                       uint32_t now,
@@ -281,7 +289,15 @@ tkui_status tkui_sdl_picker_view_draw(const tkui_sdl_picker_view *view,
     colors = tkui_core_picker_colors(&view->appearance,
                                      tkui_motion_sample(&view->hover, now),
                                      tkui_motion_sample(&view->press, now));
-    if (!tkui_raster_box(&target, &view->bounds, colors.fill, colors.border, view->radius) ||
+    if (!tkui_raster_theme_box(
+            &target,
+            &view->bounds,
+            colors.fill,
+            colors.border,
+            view->radius,
+            view->appearance.enabled && !view->appearance.high_contrast ? &view->theme : NULL,
+            picker_pixels(view, 5),
+            TKUI_RELIEF_INSET) ||
         !picker_arrow(view, &target, colors.arrow))
     {
         return TKUI_ERROR_PLATFORM;

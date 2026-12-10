@@ -182,6 +182,8 @@ typedef struct tkui_theme_utf8
     tkui_color panel_border;
     /** @brief Optional menu shortcut background, zero leaves the row background visible. */
     tkui_color shortcut_background;
+    /** @brief Optional surface lighting, cleared in system high contrast. */
+    tkui_surface_effect surface_effect;
 } tkui_theme_utf8;
 
 /** @brief tkui_style variant with UTF-8 text; other restrictions are retained. */

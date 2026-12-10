@@ -727,6 +727,13 @@ typedef enum tkui_animation_state
     TKUI_ANIMATION_PAUSED   /**< A clear pause with the frame and remaining delay preserved. */
 } tkui_animation_state;
 
+/** @brief Surface lighting for compatible controls and panels. */
+typedef enum tkui_surface_effect
+{
+    TKUI_SURFACE_EFFECT_NONE,      /**< Standard surface rendering. */
+    TKUI_SURFACE_EFFECT_NEUMORPHIC /**< Soft raised and inset surfaces. */
+} tkui_surface_effect;
+
 /**
  * @brief Common colors, fonts and sizes of application elements.
  * @note The structure, including the font name, is copied when assigning the layout. font_size
@@ -787,17 +794,20 @@ typedef struct tkui_theme
     tkui_color panel_border;
     /** @brief Optional menu shortcut background, zero leaves the row background visible. */
     tkui_color shortcut_background;
+    /** @brief Optional surface lighting, cleared in system high contrast. */
+    tkui_surface_effect surface_effect;
 } tkui_theme;
 
 /** @brief Pre-made palettes, each with a light and dark variant. */
 typedef enum tkui_theme_preset
 {
-    TKUI_THEME_GOLD,      /**< Warm neutral colors with golden accents. */
-    TKUI_THEME_BLUE,      /**< Cool neutral colors with blue accents. */
-    TKUI_THEME_TURQUOISE, /**< Grey-blue colors with turquoise accents. */
-    TKUI_THEME_OLIVE,     /**< Neutral colors with olive accents. */
-    TKUI_THEME_RED,       /**< Warm neutral colors with red accents. */
-    TKUI_THEME_TACTICAL,  /**< Slate surfaces with orange accents. */
+    TKUI_THEME_GOLD,       /**< Warm neutral colors with golden accents. */
+    TKUI_THEME_BLUE,       /**< Cool neutral colors with blue accents. */
+    TKUI_THEME_TURQUOISE,  /**< Grey-blue colors with turquoise accents. */
+    TKUI_THEME_OLIVE,      /**< Neutral colors with olive accents. */
+    TKUI_THEME_RED,        /**< Warm neutral colors with red accents. */
+    TKUI_THEME_TACTICAL,   /**< Slate surfaces with orange accents. */
+    TKUI_THEME_NEUMORPHIC, /**< Soft neutral surfaces with teal accents. */
     TKUI_THEME_PRESET_COUNT, /**< The number of available pre-set palettes; the value itself does not specify a palette. */
 
     /* Backward compatible interface names. */
@@ -1301,8 +1311,8 @@ void tkui_theme_system(tkui_theme *theme);
  * @param preset The palette of the design.
  * @param mode Palette option; system mode uses the available application theme configuration.
  * @return TKUI_OK or TKUI_ERROR_ARGUMENT when NULL or invalid enumeration value.
- * @note The size and font are the same as the default theme. The system high contrast is taken
- * into account separately by the application.
+ * @note The preset supplies its own metrics and surface lighting. System high contrast is applied
+ * separately by the application.
  */
 tkui_status tkui_theme_from_preset(tkui_theme *theme,
                                    tkui_theme_preset preset,

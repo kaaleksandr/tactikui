@@ -1215,7 +1215,7 @@ static void draw_header(const tkui_sdl_list_view *view,
 }
 
 /**
- * @brief Draws only the dirty rows, empty caption, focus glow and headers.
+ * @brief Draws a themed list frame and only the dirty rows, empty caption, focus glow and headers.
  * @param view Independent snapshot, not NULL.
  * @param surface Framebuffer, not NULL; viewport may be outside its boundaries.
  * @param now Monotonic time for sampling transitions.
@@ -1239,7 +1239,14 @@ tkui_status tkui_sdl_list_view_draw(const tkui_sdl_list_view *view,
     bounds.bottom = view->y + view->height;
     colors = tkui_core_menu_colors(
         &view->theme, &view->style, view->high_contrast, 1, view->enabled, 0, 0, 0);
-    if (!tkui_raster_box(surface, &bounds, colors.background, colors.border, view->radius))
+    if (!tkui_raster_theme_box(surface,
+                               &bounds,
+                               colors.background,
+                               colors.border,
+                               view->radius,
+                               view->enabled && !view->high_contrast ? &view->theme : NULL,
+                               pixels(view, 5),
+                               TKUI_RELIEF_INSET))
     {
         return TKUI_ERROR_ARGUMENT;
     }

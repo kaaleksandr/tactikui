@@ -65,7 +65,7 @@ static tkui_color slider_border(const tkui_slider_appearance *appearance, tkui_c
 }
 
 /**
- * @brief Preserves the previous order of mixing the track and runner states.
+ * @brief Mixes the track and runner states and uses a neutral fill for recessed tracks.
  * @param appearance Valid borrowed image; not NULL, theme/style not NULL.
  * @param hover_amount Guidance ratio 0..255.
  * @param pressed_amount Pressure ratio 0..255.
@@ -80,7 +80,10 @@ tkui_slider_colors tkui_core_slider_colors(const tkui_slider_appearance *appeara
     tkui_slider_colors colors;
     int own_background =
         !appearance->high_contrast && (style->override_mask & TKUI_STYLE_BACKGROUND);
-    colors.track = theme->control_border;
+    colors.track =
+        !appearance->high_contrast && theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC
+            ? theme->surface
+            : theme->control_border;
     colors.track_border = slider_border(appearance, theme->control_border);
     colors.active =
         appearance->enabled ? (own_background ? style->background : theme->accent) : theme->muted;

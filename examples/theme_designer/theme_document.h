@@ -117,7 +117,7 @@ static char *theme_next_line(char **cursor)
 }
 
 /**
- * @brief Parses a bounded version-one document with optional success, panel and shortcut colors.
+ * @brief Parses a bounded version-one document with optional colors and surface lighting.
  * @param data Borrowed mutable NUL-terminated text with no embedded NUL, not NULL.
  * @param output Borrowed result updated only when the full document is valid, not NULL.
  * @return Nonzero on success, zero on malformed or unsupported data.
@@ -126,7 +126,8 @@ static int theme_parse(char *data, tkui_theme_utf8 *output)
 {
     tkui_theme_utf8 theme = { 0 };
     const unsigned font_bit = 1u << (THEME_COLOR_COUNT + THEME_INT_COUNT);
-    const unsigned optional_colors = 7u << (THEME_COLOR_COUNT - 3);
+    const unsigned surface_effect_bit = font_bit << 1;
+    const unsigned optional_fields = (7u << (THEME_COLOR_COUNT - 3)) | surface_effect_bit;
     unsigned fields = 0;
     char *line = theme_next_line(&data);
     if (strncmp(line, "\357\273\277", 3) == 0)
@@ -162,6 +163,18 @@ static int theme_parse(char *data, tkui_theme_utf8 *output)
             memcpy(theme.font_family, value, bytes + 1);
             bit = font_bit;
         }
+        else if (!strcmp(line, "surface_effect"))
+        {
+            if (!strcmp(value, "neumorphic"))
+            {
+                theme.surface_effect = TKUI_SURFACE_EFFECT_NEUMORPHIC;
+            }
+            else if (strcmp(value, "none"))
+            {
+                return 0;
+            }
+            bit = surface_effect_bit;
+        }
         for (index = 0; index < THEME_COLOR_COUNT && !bit; ++index)
         {
             if (!strcmp(line, theme_colors[index].key))
@@ -195,7 +208,8 @@ static int theme_parse(char *data, tkui_theme_utf8 *output)
         }
         fields |= bit;
     }
-    if ((fields | optional_colors) != (font_bit << 1) - 1 || !tkui_utf8_validate(theme.font_family))
+    if ((fields | optional_fields) != (surface_effect_bit << 1) - 1 ||
+        !tkui_utf8_validate(theme.font_family))
     {
         return 0;
     }
@@ -204,7 +218,7 @@ static int theme_parse(char *data, tkui_theme_utf8 *output)
 }
 
 /**
- * @brief Formats a complete editable document or a C99/C++14 theme installer.
+ * @brief Formats an editable document or installer, writing the optional surface effect if enabled.
  * @param theme Borrowed valid theme, not NULL.
  * @param format Zero for a theme document, one for C, two for C++.
  * @param output Borrowed writeable buffer of THEME_OUTPUT_CAPACITY bytes.
@@ -251,6 +265,14 @@ static size_t theme_format(tkui_theme_utf8 *theme, int format, char output[THEME
                          format ? "    theme.%s = %d;\n" : "%s=%d\n",
                          theme_integers[index].key,
                          *theme_int_at(theme, index));
+    }
+    if (theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC)
+    {
+        next += snprintf(next,
+                         THEME_OUTPUT_CAPACITY - (size_t)(next - output),
+                         "%s",
+                         format ? "    theme.surface_effect = TKUI_SURFACE_EFFECT_NEUMORPHIC;\n"
+                                : "surface_effect=neumorphic\n");
     }
     if (format)
     {

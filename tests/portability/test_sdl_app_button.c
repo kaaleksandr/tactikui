@@ -344,18 +344,23 @@ static void test_transactions(scene *value)
 }
 
 /**
- * @brief Compares the palette and light gradient of the Button with the actual pixels of the surface.
+ * @brief Compares the button's unshaded gradient and border with the actual pixels.
  * @param value Borrowing scene with primary placed; not NULL, focus/hover/press disabled.
  * @return Returns nothing; snapshot is released before return.
  */
 static void check_colors(scene *value)
 {
+    /* A preset change can settle the button's font metrics during the first paint. */
+    paint(value);
     tkui_button_appearance appearance;
     tkui_core_rect bounds = value->primary->state.layout_bounds;
     const tkui_theme *theme = &value->app->state.effective_theme;
     uint32_t *pixels;
     int width = value->window->size.pixel_width;
     int y = (bounds.top + bounds.bottom) / 2;
+    int x = bounds.left + (theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC
+                               ? tkui_sdl_app_px(value->window, 9)
+                               : 4);
     tkui_color fill, border, top;
     appearance.theme = theme;
     appearance.style = &value->primary->state.style;
@@ -382,7 +387,6 @@ static void check_colors(scene *value)
         top = fill;
         border = tkui_core_hyperlink_border(&appearance);
     }
-    paint(value);
     pixels = read_frame(value);
     if (pixels)
     {
@@ -390,14 +394,14 @@ static void check_colors(scene *value)
         int shift;
         int span = bounds.bottom - bounds.top - 1;
         int offset = y - bounds.top;
-        /* The expected color is counted at full height, regardless of the raster. */
+        /* Sample the gradient beyond the relief band and away from the caption. */
         for (shift = 0; shift <= 16; shift += 8)
         {
             unsigned first = (top >> shift) & 255u;
             unsigned last = (fill >> shift) & 255u;
             expected |= ((first * (span - offset) + last * offset) / span) << shift;
         }
-        CHECK((pixels[(size_t)y * width + bounds.left + 4] & 0xffffffu) == expected);
+        CHECK((pixels[(size_t)y * width + x] & 0xffffffu) == expected);
         CHECK((pixels[(size_t)y * width + bounds.left] & 0xffffffu) == border);
     }
     free(pixels);

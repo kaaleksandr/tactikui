@@ -658,7 +658,7 @@ int tkui_sdl_app_splitter_notify(tkui_widget *node,
 }
 
 /**
- * @brief Draws the splitter marker and local focus glow with shared antialiased geometry.
+ * @brief Draws the splitter grip, pressed relief and local focus ring.
  * @param surface Borrowed surface with clip component and dirty, not NULL.
  * @param window Live frame window, not NULL.
  * @param node The placed Splitter, not NULL.
@@ -677,6 +677,7 @@ tkui_sdl_status tkui_sdl_app_splitter_draw(tkui_raster_surface *surface,
     tkui_splitter_layout layout;
     tkui_core_rect grip, feedback;
     int width, height, gw, gh, fw, fh;
+    int pressed = 0;
     int enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
     unsigned mask = app->state.high_contrast ? 0 : node->state.style.override_mask;
     int radius = tkui_sdl_app_px(
@@ -703,12 +704,12 @@ tkui_sdl_status tkui_sdl_app_splitter_draw(tkui_raster_surface *surface,
     }
     if (enabled)
     {
+        pressed = tkui_motion_sample(&node->state.press_motion, now);
         fill = tkui_core_color_mix(fill,
                                    tkui_core_color_mix(background, theme->accent, 16),
                                    (unsigned)tkui_motion_sample(&node->state.hover_motion, now));
-        fill = tkui_core_color_mix(fill,
-                                   tkui_core_color_mix(background, theme->accent, 36),
-                                   (unsigned)tkui_motion_sample(&node->state.press_motion, now));
+        fill = tkui_core_color_mix(
+            fill, tkui_core_color_mix(background, theme->accent, 36), (unsigned)pressed);
 
         foreground = tkui_core_contrast_color(
             theme, app->state.high_contrast, theme->control_border, fill, 3.0);
@@ -739,7 +740,14 @@ tkui_sdl_status tkui_sdl_app_splitter_draw(tkui_raster_surface *surface,
     feedback.top = layout.handle.top + (height - fh) / 2;
     feedback.right = feedback.left + fw;
     feedback.bottom = feedback.top + fh;
-    if (!tkui_raster_box(surface, &feedback, fill, fill, radius) ||
+    if (!tkui_raster_theme_box(surface,
+                               &feedback,
+                               fill,
+                               fill,
+                               radius,
+                               app->state.high_contrast ? NULL : theme,
+                               tkui_sdl_app_px(window, 2),
+                               -pressed) ||
         !tkui_raster_box(surface, &grip, foreground, foreground, (gw < gh ? gw : gh) / 2))
     {
         return TKUI_SDL_PLATFORM;

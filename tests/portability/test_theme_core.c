@@ -69,7 +69,7 @@ static void test_contrast(void)
 }
 
 /**
- * @brief Checks all built-in options, minimum contrast, Tactical colors and explicit SYSTEM resolution.
+ * @brief Checks built-in options, contrast, distinctive preset settings and system resolution.
  * @return Does not return anything; does not read any OS theme settings.
  */
 static void test_presets(void)
@@ -88,6 +88,10 @@ static void test_presets(void)
                         &theme, (tkui_theme_preset)preset, (tkui_theme_mode)mode, 0) == TKUI_OK,
                     "explicit palette resolves");
             require(tkui_core_theme_valid(&theme), "built-in theme is structurally valid");
+            require(theme.surface_effect == (preset == TKUI_THEME_NEUMORPHIC
+                                                 ? TKUI_SURFACE_EFFECT_NEUMORPHIC
+                                                 : TKUI_SURFACE_EFFECT_NONE),
+                    "surface lighting is enabled by the Neumorphic preset");
             require(tkui_theme_resolve_preset(&system,
                                               (tkui_theme_preset)preset,
                                               TKUI_THEME_MODE_SYSTEM,
@@ -136,6 +140,13 @@ static void test_presets(void)
                             theme.panel_border == 0x292c32 && theme.shortcut_background == 0x1e232b,
                         "Tactical Dark palette keeps the specified colors");
             }
+            if (preset == TKUI_THEME_NEUMORPHIC)
+            {
+                require(theme.control_height == 36 && theme.radius == 12 &&
+                            tkui_color_contrast(theme.focus, theme.surface) >= 3.0 &&
+                            tkui_color_contrast(theme.accent_text, theme.pressed) >= 4.5,
+                        "Neumorphic keeps readable focus and pressed states at compact metrics");
+            }
         }
     }
 }
@@ -179,8 +190,8 @@ static void test_defaults_and_atomicity(void)
 }
 
 /**
- * @brief Checks ranges of numeric fields without dependence on the placement of wide-characters.
- * @return Returns nothing; checks both boundaries of each numerical constraint.
+ * @brief Checks metric ranges, font termination and surface effect validation.
+ * @return No return value. Records failed constraints.
  */
 static void test_theme_validation(void)
 {
@@ -224,6 +235,8 @@ static void test_theme_validation(void)
     require(!tkui_core_theme_valid(&theme), "unterminated family rejected within array");
     theme.font_family[TKUI_FONT_FAMILY_CAPACITY - 1] = L'\0';
     require(tkui_core_theme_valid(&theme), "family termination uses elements rather than bytes");
+    theme.surface_effect = (tkui_surface_effect)2;
+    require(!tkui_core_theme_valid(&theme), "unknown surface effect is invalid");
 }
 
 /**
@@ -265,8 +278,8 @@ static void test_style_validation_and_equality(void)
 }
 
 /**
- * @brief Checks the comparison of the topic independently of the name tail and the structure alignment.
- * @return Returns nothing; logging the differences in colors, metrics, and meaningful font name.
+ * @brief Checks theme equality independently of the font name tail and structure padding.
+ * @return No return value. Records differences in colors, metrics, effects and font name.
  */
 static void test_theme_equality(void)
 {
@@ -284,6 +297,9 @@ static void test_theme_equality(void)
     second = first;
     ++second.spacing;
     require(!tkui_core_themes_equal(&first, &second), "layout metrics participate in equality");
+    second = first;
+    second.surface_effect = TKUI_SURFACE_EFFECT_NEUMORPHIC;
+    require(!tkui_core_themes_equal(&first, &second), "surface effect participates in equality");
 }
 
 /**

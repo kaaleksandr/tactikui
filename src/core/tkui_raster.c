@@ -3,6 +3,7 @@
  * @brief A general sample of 4x4 shapes, selected from the Windows renderer without changing the RGB.
  */
 #include "tkui_raster_internal.h"
+#include "tkui_theme.h"
 #include <stdint.h>
 
 /**
@@ -437,6 +438,250 @@ int tkui_raster_box(tkui_raster_surface *surface,
                     int radius)
 {
     return tkui_raster_box_gradient(surface, shape, fill, fill, border, radius);
+}
+
+/** @brief Constant geometry and light sources for both passes of a themed surface. */
+typedef struct raster_relief
+{
+    tkui_core_rect shape;
+    int radius;
+    int depth;
+    int strength;
+    uint32_t light;
+    uint32_t shade;
+    int dark;
+} raster_relief;
+
+/**
+ * @brief Estimates the signed distance from a pixel center to a rounded edge.
+ * @param box Borrowed full rectangle in physical pixels; not NULL.
+ * @param radius Corner radius in physical pixels, already limited to half the smaller side.
+ * @param x Horizontal center coordinate in eighths of a pixel.
+ * @param y Vertical center coordinate in eighths of a pixel.
+ * @return Signed distance in eighths of a pixel, positive outside.
+ */
+static int64_t raster_relief_distance(const tkui_core_rect *box, int radius, int x, int y)
+{
+    int64_t left = (int64_t)box->left * 8 - x;
+    int64_t right = x - (int64_t)box->right * 8;
+    int64_t top = (int64_t)box->top * 8 - y;
+    int64_t bottom = y - (int64_t)box->bottom * 8;
+    int64_t dx = (left > right ? left : right) + radius * 8;
+    int64_t dy = (top > bottom ? top : bottom) + radius * 8;
+    int64_t major = dx > dy ? dx : dy;
+    int64_t minor = dx > dy ? dy : dx;
+    if (minor > 0)
+    {
+        /* Approximate the corner distance with bounded integer arithmetic. The shape's separate
+           4x4 coverage pass still defines the exact rounded outline. */
+        int64_t diagonal = (246 * major + 102 * minor) / 256;
+        if (diagonal > major)
+        {
+            major = diagonal;
+        }
+    }
+    return major - radius * 8;
+}
+
+/**
+ * @brief Computes a quadratic falloff at one distance from a shifted edge.
+ * @param distance Signed distance in eighths of a pixel; negative values are fully opaque.
+ * @param width Positive falloff distance in eighths of a pixel, at most 512.
+ * @param amount Maximum blend strength in the inclusive range 0..255.
+ * @return Overlay share in the inclusive range 0..amount.
+ */
+static unsigned raster_relief_falloff(int64_t distance, int width, unsigned amount)
+{
+    if (distance <= 0)
+    {
+        return amount;
+    }
+    if (distance >= width)
+    {
+        return 0;
+    }
+    unsigned remaining = (unsigned)(width - distance);
+    return amount * remaining * remaining / ((unsigned)width * (unsigned)width);
+}
+
+/**
+ * @brief Composites the directional falloff into the exterior gutter or interior edge band.
+ * @param surface Borrowed validated framebuffer; not NULL.
+ * @param clip Borrowed clip already inside the framebuffer; not NULL.
+ * @param effect Borrowed scaled effect data; not NULL.
+ * @param outside Non-zero paints an outer shadow before the body, zero paints inside the fill.
+ * @return No return value; writes only within the clipped edge band.
+ */
+static void raster_relief_paint(tkui_raster_surface *surface,
+                                const tkui_core_rect *clip,
+                                const raster_relief *effect,
+                                int outside)
+{
+    const tkui_core_rect *shape = &effect->shape;
+    const int depth = effect->depth;
+    const int shift = 4 * depth;
+    const int band = effect->radius + 2 * depth;
+    const tkui_core_rect inner = {
+        shape->left + 1, shape->top + 1, shape->right - 1, shape->bottom - 1
+    };
+    const int inner_radius = tkui_raster_internal_max(0, effect->radius - 1);
+    const int raised = effect->strength > 0;
+    const int strength = raised ? effect->strength : -effect->strength;
+    const unsigned max_light = outside ? (effect->dark ? 64 : 195) : (effect->dark ? 24 : 38);
+    const unsigned max_shade = outside ? (effect->dark ? 205 : 145) : (effect->dark ? 85 : 46);
+    int x, y;
+
+    for (y = clip->top; y < clip->bottom; ++y)
+    {
+        uint32_t *row = surface->pixels + (size_t)y * surface->stride_pixels;
+        int middle_row = y >= (int64_t)shape->top + band && y < (int64_t)shape->bottom - band;
+        for (x = clip->left; x < clip->right; ++x)
+        {
+            int coverage;
+            int64_t northwest, southeast;
+            unsigned light, shade;
+            if (middle_row && x >= (int64_t)shape->left + band && x < (int64_t)shape->right - band)
+            {
+                /* The unlit central span was already drawn by the base box pass. */
+                x = (int)((int64_t)shape->right - band - 1);
+                continue;
+            }
+            if (outside)
+            {
+                coverage = RASTER_AA_SAMPLE_COUNT -
+                           tkui_raster_internal_coverage(shape, effect->radius, x, y);
+            }
+            else
+            {
+                coverage = tkui_raster_internal_coverage(&inner, inner_radius, x, y);
+            }
+            if (coverage == 0)
+            {
+                continue;
+            }
+            int x_sample = x * 8 + 4;
+            int y_sample = y * 8 + 4;
+            northwest =
+                raster_relief_distance(shape, effect->radius, x_sample + shift, y_sample + shift);
+            southeast =
+                raster_relief_distance(shape, effect->radius, x_sample - shift, y_sample - shift);
+            if (!outside)
+            {
+                /* Reverse the incidence inside a raised rim. A cavity instead faces the light
+                   on the lower-right wall. */
+                int64_t light_edge = raised ? southeast : northwest;
+                int64_t shade_edge = raised ? northwest : southeast;
+                northwest = -light_edge;
+                southeast = -shade_edge;
+            }
+            light = raster_relief_falloff(northwest, depth * 8, max_light);
+            shade = raster_relief_falloff(southeast, depth * 8, max_shade);
+            light = light * (unsigned)(coverage * strength) / (RASTER_AA_SAMPLE_COUNT * 255);
+            shade = shade * (unsigned)(coverage * strength) / (RASTER_AA_SAMPLE_COUNT * 255);
+            if (light || shade)
+            {
+                uint32_t color = tkui_core_color_mix(row[x], effect->shade, shade);
+                row[x] = tkui_core_color_mix(color, effect->light, light) | surface->alpha;
+            }
+        }
+    }
+}
+
+/**
+ * @brief Composes a themed gradient between an optional outer shadow and an inner bevel.
+ * @param surface Borrowed framebuffer; requirements are the same as for tkui_raster_box.
+ * @param shape Full geometry in physical pixels; not NULL, strictly positive dimensions.
+ * @param top RGB top fill.
+ * @param bottom RGB bottom fill.
+ * @param border RGB outline.
+ * @param radius Corner radius in physical pixels.
+ * @param theme Borrowed effective theme or NULL for flat rendering.
+ * @param depth Blur width in physical pixels; non-positive values use flat rendering.
+ * @param relief Signed strength, clamped to TKUI_RELIEF_INSET..TKUI_RELIEF_RAISED.
+ * @param gutter Exterior space on each side in physical pixels, independent of dirty clip;
+ * non-positive values confine relief inside the body.
+ * @return 1 for success or empty clip; 0 for invalid arguments without writing.
+ */
+int tkui_raster_theme_box_gradient(tkui_raster_surface *surface,
+                                   const tkui_core_rect *shape,
+                                   uint32_t top,
+                                   uint32_t bottom,
+                                   uint32_t border,
+                                   int radius,
+                                   const tkui_theme *theme,
+                                   int depth,
+                                   int relief,
+                                   int gutter)
+{
+    tkui_core_rect clip, interior;
+    raster_relief effect;
+    int64_t width, height, smaller;
+    int spread;
+
+    if (!theme || theme->surface_effect != TKUI_SURFACE_EFFECT_NEUMORPHIC || depth <= 0 || !relief)
+    {
+        return tkui_raster_box_gradient(surface, shape, top, bottom, border, radius);
+    }
+    if (!tkui_raster_internal_surface_clip(surface, &clip))
+    {
+        return 0;
+    }
+    interior = clip;
+    if (!raster_shape_clip(shape, 0, &interior))
+    {
+        return 0;
+    }
+    width = (int64_t)shape->right - shape->left;
+    height = (int64_t)shape->bottom - shape->top;
+    smaller = width < height ? width : height;
+    if (smaller < 3)
+    {
+        return tkui_raster_box_gradient(surface, shape, top, bottom, border, radius);
+    }
+    effect.shape = *shape;
+    effect.radius = tkui_raster_internal_clamp(radius, 0, (int)(smaller / 2));
+    effect.radius = tkui_raster_internal_min(effect.radius, RASTER_MAX_DIMENSION);
+    effect.depth = tkui_raster_internal_clamp(depth, 1, 64);
+    effect.depth = tkui_raster_internal_min(effect.depth, (int)(smaller / 3));
+    effect.strength = tkui_raster_internal_clamp(relief, TKUI_RELIEF_INSET, TKUI_RELIEF_RAISED);
+    effect.dark = tkui_color_contrast(theme->background, 0) < 4.5;
+    effect.light = effect.dark ? 0xf3e7d4u : 0xffffffu;
+    effect.shade = effect.dark ? 0x100c0au : 0x776044u;
+    if (effect.strength > 0 && gutter >= 2)
+    {
+        raster_relief shadow = effect;
+        /* Fade to zero before the fixed allocation edge, regardless of partial repaint bounds. */
+        shadow.depth = tkui_raster_internal_min(effect.depth, (int)((int64_t)gutter * 2 / 3));
+        spread = shadow.depth + (shadow.depth + 1) / 2;
+        /* Clip before narrowing all expanded bounds to int32_t, including scrolled geometry. */
+        if ((int64_t)shape->left - spread > clip.left)
+        {
+            int64_t left = (int64_t)shape->left - spread;
+            clip.left = left < clip.right ? (int)left : clip.right;
+        }
+        if ((int64_t)shape->top - spread > clip.top)
+        {
+            int64_t upper = (int64_t)shape->top - spread;
+            clip.top = upper < clip.bottom ? (int)upper : clip.bottom;
+        }
+        if ((int64_t)shape->right + spread < clip.right)
+        {
+            int64_t right = (int64_t)shape->right + spread;
+            clip.right = right > clip.left ? (int)right : clip.left;
+        }
+        if ((int64_t)shape->bottom + spread < clip.bottom)
+        {
+            int64_t lower = (int64_t)shape->bottom + spread;
+            clip.bottom = lower > clip.top ? (int)lower : clip.top;
+        }
+        raster_relief_paint(surface, &clip, &shadow, 1);
+    }
+    if (!tkui_raster_box_gradient(surface, shape, top, bottom, border, radius))
+    {
+        return 0;
+    }
+    raster_relief_paint(surface, &interior, &effect, 0);
+    return 1;
 }
 
 /**

@@ -162,7 +162,7 @@ tkui_status tkui_sdl_app_toggle_prepare(tkui_window *window, tkui_widget *node)
 }
 
 /**
- * @brief Draws the captions, switch track and thumb with optional sprites, and focus glow.
+ * @brief Draws the captions, themed switch track and thumb with optional sprites, and focus glow.
  * @param surface Framebuffer with clip component and dirty; not NULL, borrowed.
  * @param window Live frame window under SDK guard; not NULL, borrowed.
  * @param node Hosted ToggleSwitch with committed resources; not NULL, borrowed.
@@ -196,6 +196,11 @@ tkui_sdl_status tkui_sdl_app_toggle_draw(tkui_raster_surface *surface,
     appearance.enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
     appearance.high_contrast = app->state.high_contrast;
     appearance.invalid = node->state.validation.invalid;
+    const tkui_theme *lighting =
+        appearance.enabled && !appearance.high_contrast &&
+                appearance.theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC
+            ? appearance.theme
+            : NULL;
     if (!appearance.enabled)
     {
         state |= TKUI_SPRITE_DISABLED;
@@ -210,19 +215,6 @@ tkui_sdl_status tkui_sdl_app_toggle_draw(tkui_raster_surface *surface,
             radius = requested;
         }
     }
-    if (appearance.enabled && window->input.focused == node->state.id &&
-        placement.focus.right > placement.focus.left &&
-        placement.focus.bottom > placement.focus.top &&
-        !tkui_raster_focus(surface,
-                           &placement.focus,
-                           radius + input.focus_margin,
-                           window->size.display_scale,
-                           appearance.theme,
-                           background,
-                           appearance.high_contrast))
-    {
-        return TKUI_SDL_PLATFORM;
-    }
     if (placement.track.right > placement.track.left &&
         placement.track.bottom > placement.track.top &&
         !tkui_sdl_app_sprite_draw(surface,
@@ -233,7 +225,14 @@ tkui_sdl_status tkui_sdl_app_toggle_draw(tkui_raster_surface *surface,
                                   state,
                                   (unsigned)hover,
                                   (unsigned)press) &&
-        !tkui_raster_box(surface, &placement.track, colors.fill, colors.border, radius))
+        !tkui_raster_theme_box(surface,
+                               &placement.track,
+                               colors.fill,
+                               colors.border,
+                               radius,
+                               lighting,
+                               tkui_sdl_app_px(window, 4),
+                               TKUI_RELIEF_INSET))
     {
         return TKUI_SDL_PLATFORM;
     }
@@ -247,7 +246,29 @@ tkui_sdl_status tkui_sdl_app_toggle_draw(tkui_raster_surface *surface,
                                   state,
                                   (unsigned)hover,
                                   (unsigned)press) &&
-        !tkui_raster_circle(surface, &placement.thumb, colors.thumb, colors.thumb_border))
+        !(lighting
+              ? tkui_raster_theme_box(surface,
+                                      &placement.thumb,
+                                      colors.thumb,
+                                      colors.thumb_border,
+                                      (placement.thumb.bottom - placement.thumb.top) / 2,
+                                      lighting,
+                                      tkui_sdl_app_px(window, 3),
+                                      TKUI_RELIEF_RAISED - press)
+              : tkui_raster_circle(surface, &placement.thumb, colors.thumb, colors.thumb_border)))
+    {
+        return TKUI_SDL_PLATFORM;
+    }
+    if (appearance.enabled && window->input.focused == node->state.id &&
+        placement.focus.right > placement.focus.left &&
+        placement.focus.bottom > placement.focus.top &&
+        !tkui_raster_focus(surface,
+                           &placement.focus,
+                           radius + input.focus_margin,
+                           window->size.display_scale,
+                           appearance.theme,
+                           background,
+                           appearance.high_contrast))
     {
         return TKUI_SDL_PLATFORM;
     }

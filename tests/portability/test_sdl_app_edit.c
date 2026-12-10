@@ -129,7 +129,7 @@ static void compare_frame(scene *value, const uint32_t *expected)
 }
 
 /**
- * @brief Checks the compact height for full independent glyph layout and partial redrawing.
+ * @brief Checks compact glyph placement and partial redrawing over the expected themed frame.
  * @param value Borrowed scene with only visible unfocused EditLine; not NULL.
  * @param text Borrowing the source UTF-8 text of the model; not NULL.
  * @param disabled A non-zero value selects muted text.
@@ -242,7 +242,15 @@ static void check_compact(scene *value, const char *text, int disabled, int dirt
     }
     radius = tkui_sdl_app_px(
         value->window, style.override_mask & TKUI_STYLE_RADIUS ? style.radius : theme->radius);
-    CHECK(tkui_raster_box(&surface, &bounds, background, border, radius));
+    CHECK(tkui_raster_theme_box(&surface,
+                                &bounds,
+                                background,
+                                border,
+                                radius,
+                                theme,
+                                tkui_sdl_app_px(value->window, 5),
+                                disabled || value->app->state.high_contrast ? TKUI_RELIEF_FLAT
+                                                                            : TKUI_RELIEF_INSET));
     padding = tkui_sdl_app_px(
         value->window, style.override_mask & TKUI_STYLE_PADDING ? style.padding : layout.padding);
     CHECK(tkui_text_place_line(line,

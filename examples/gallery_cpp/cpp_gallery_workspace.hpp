@@ -281,7 +281,7 @@ struct workspace
     }
 
     /**
-     * @brief Creates a window header and tabs.
+     * @brief Creates the window header, theme picker and tabs.
      * @param root Borrowing root container of an existing window.
      * @return Returns nothing. Fills in links to navigation items.
      */
@@ -295,7 +295,8 @@ struct workspace
         for (size_t i = 0; i < presets.size(); ++i)
         {
             const auto value = static_cast<tactik::theme_preset>(i);
-            presets[i] = row.button(tactik::preset_name(value)).fill_width();
+            presets[i] = row.button(tactik::preset_name(value))
+                             .width(value == tactik::theme_presets::neumorphic ? 112 : TKUI_FILL);
             listen(presets[i],
                    TKUI_CLICK,
                    /**

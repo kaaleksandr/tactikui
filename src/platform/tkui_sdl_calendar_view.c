@@ -543,6 +543,14 @@ static tkui_status calendar_draw_part(const tkui_sdl_calendar_view *view,
     return TKUI_OK;
 }
 
+/**
+ * @brief Draws the calendar surface, navigation, cells and focus state.
+ * @param view Borrowed prepared calendar snapshot; not NULL.
+ * @param surface Borrowed framebuffer with ancestor and dirty clip; not NULL.
+ * @param now Current animation time in milliseconds modulo 2^32.
+ * @param focused Non-zero draws the selected or active cell's keyboard focus.
+ * @return OK for a rendered or clipped calendar, ARGUMENT for invalid input, or a render error.
+ */
 tkui_status tkui_sdl_calendar_view_draw(const tkui_sdl_calendar_view *view,
                                         tkui_raster_surface *surface,
                                         uint32_t now,
@@ -567,11 +575,14 @@ tkui_status tkui_sdl_calendar_view_draw(const tkui_sdl_calendar_view *view,
     {
         return TKUI_OK;
     }
-    if (!tkui_raster_box(&clipped,
-                         &view->layout.bounds,
-                         view->palette.background,
-                         view->palette.border,
-                         view->radius))
+    if (!tkui_raster_theme_box(&clipped,
+                               &view->layout.bounds,
+                               view->palette.background,
+                               view->palette.border,
+                               view->radius,
+                               view->palette.high_contrast ? NULL : &view->theme,
+                               calendar_pixels(view, 5),
+                               TKUI_RELIEF_RAISED))
     {
         return TKUI_ERROR_PLATFORM;
     }

@@ -125,11 +125,11 @@ typedef struct tkui_preset_palette
 
 /**
  * @brief Combines palette, surface layer separation and common metrics of ready-made themes.
- * @param theme Outgoing topic without ownership transfer; NULL returns an error.
- * @param preset One of the built-in palettes from TKUI_THEME_GOLD to TKUI_THEME_TACTICAL.
+ * @param theme Destination without ownership transfer; NULL returns an error.
+ * @param preset One of the built-in palettes in [TKUI_THEME_GOLD, TKUI_THEME_PRESET_COUNT).
  * @param mode Light, dark or adapter-transmitted system variant.
  * @param system_dark A non-zero value indicates a dark system theme; read only for SYSTEM.
- * @return TKUI_OK when writing the topic, otherwise TKUI_ERROR_ARGUMENT without changes.
+ * @return TKUI_OK when writing the theme, otherwise TKUI_ERROR_ARGUMENT without changes.
  */
 tkui_status tkui_theme_resolve_preset(tkui_theme *theme,
                                       tkui_theme_preset preset,
@@ -300,7 +300,34 @@ tkui_status tkui_theme_resolve_preset(tkui_theme *theme,
             0x303743,
             0xff883f,
             0x1e232b,
-            0x818b9b } }
+            0x818b9b } },
+        /* Warm paper and deep teal in light mode, warm charcoal and pale teal in dark mode. */
+        { { 0xebe5d8,
+            0xefe9dd,
+            0x25231d,
+            0x5c574b,
+            0xcac1b1,
+            0x07515a,
+            0xffffff,
+            0x0b6066,
+            0x063e45,
+            0xd9d0c0,
+            0x146b71,
+            0xf5eee1,
+            0x7f7263 },
+          { 0x24211e,
+            0x2d2925,
+            0xf7eedf,
+            0xc6bbaa,
+            0x504840,
+            0x74c9c4,
+            0x102525,
+            0x89d7cf,
+            0x60b5af,
+            0x484039,
+            0xa5e1d8,
+            0x36312c,
+            0x9a8b7b } }
     };
     const tkui_preset_palette *palette;
     int dark;
@@ -331,6 +358,12 @@ tkui_status tkui_theme_resolve_preset(tkui_theme *theme,
     theme->surface_raised = palette->surface_raised;
     theme->control_border = palette->control_border;
     theme->error = dark ? 0xff8a80 : 0xb42318;
+    memcpy(theme->font_family, family, sizeof(family));
+    theme->font_size = 14;
+    theme->font_weight = 400;
+    theme->spacing = 12;
+    theme->control_height = 38;
+    theme->radius = 10;
 
     if (preset == TKUI_THEME_TACTICAL)
     {
@@ -341,25 +374,31 @@ tkui_status tkui_theme_resolve_preset(tkui_theme *theme,
         theme->shortcut_background = theme->surface_raised;
         theme->panel_border = dark ? 0x292c32 : 0xeaebee;
     }
-
-    memcpy(theme->font_family, family, sizeof(family));
-    theme->font_size = 14;
-    theme->font_weight = 400;
-    theme->spacing = 12;
-    theme->control_height = 38;
-    theme->radius = 10;
+    else if (preset == TKUI_THEME_NEUMORPHIC)
+    {
+        theme->background = palette->background;
+        theme->surface = palette->surface;
+        theme->error = dark ? 0xff9d95 : 0xa12828;
+        theme->success = dark ? 0x85d4b8 : 0x17604f;
+        theme->panel_border = dark ? 0x464039 : 0xd9cfbf;
+        theme->shortcut_background = theme->surface_raised;
+        theme->control_height = 36;
+        theme->radius = 12;
+        theme->surface_effect = TKUI_SURFACE_EFFECT_NEUMORPHIC;
+    }
     return TKUI_OK;
 }
 
 /**
  * @brief Returns the persistent name of the ready palette.
- * @param preset The palette is ready.
- * @return A constant wide API compatibility string or NULL; cannot be released.
+ * @param preset A built-in preset identifier.
+ * @return A borrowed wide name, or NULL for an invalid identifier.
  */
 const wchar_t *tkui_theme_preset_name(tkui_theme_preset preset)
 {
-    static const wchar_t *const names[TKUI_THEME_PRESET_COUNT] = { L"Gold",  L"Blue", L"Turquoise",
-                                                                   L"Olive", L"Red",  L"Tactical" };
+    static const wchar_t *const names[TKUI_THEME_PRESET_COUNT] = {
+        L"Gold", L"Blue", L"Turquoise", L"Olive", L"Red", L"Tactical", L"Neumorphic"
+    };
     if (preset < TKUI_THEME_GOLD || preset >= TKUI_THEME_PRESET_COUNT)
     {
         return NULL;
@@ -393,7 +432,7 @@ static int tkui_font_family_valid(const wchar_t *family, int allow_empty)
 /**
  * @brief Tests the structure of the theme before changing the resources or the application state.
  * @param theme Borrowed theme or NULL; colors have the old contract 0xRRGGBB.
- * @return 1 if metrics are allowed and a completed non-empty name, otherwise 0; no data changes.
+ * @return 1 for valid metrics, surface effect and font family, otherwise 0; no data changes.
  */
 int tkui_core_theme_valid(const tkui_theme *theme)
 {
@@ -404,7 +443,9 @@ int tkui_core_theme_valid(const tkui_theme *theme)
            theme->radius <= TKUI_MAX_RADIUS_DIP && theme->font_weight >= 0 &&
            theme->font_weight <= 1000 && theme->font_italic >= 0 && theme->font_italic <= 1 &&
            theme->font_underline >= 0 && theme->font_underline <= 1 && theme->font_strikeout >= 0 &&
-           theme->font_strikeout <= 1;
+           theme->font_strikeout <= 1 &&
+           (theme->surface_effect == TKUI_SURFACE_EFFECT_NONE ||
+            theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC);
 }
 
 /**
@@ -614,7 +655,7 @@ double tkui_color_contrast(tkui_color first, tkui_color second)
  * @brief Compares the layout values without dependence on the structure alignment.
  * @param first The first valid topic; not NULL, borrowed unchanged.
  * @param second Second valid topic; not NULL, borrowed unchanged.
- * @return 1 if colors, metrics and font are equal to name zero, otherwise 0; no allocations.
+ * @return 1 if colors, metrics, surface effect and font are equal, otherwise 0; no allocations.
  */
 int tkui_core_themes_equal(const tkui_theme *first, const tkui_theme *second)
 {
@@ -628,7 +669,7 @@ int tkui_core_themes_equal(const tkui_theme *first, const tkui_theme *second)
         first->success != second->success || first->panel_border != second->panel_border ||
         first->shortcut_background != second->shortcut_background ||
         first->spacing != second->spacing || first->control_height != second->control_height ||
-        first->radius != second->radius)
+        first->radius != second->radius || first->surface_effect != second->surface_effect)
     {
         return 0;
     }

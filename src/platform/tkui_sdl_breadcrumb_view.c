@@ -301,6 +301,16 @@ void tkui_sdl_breadcrumb_view_copy_motion(tkui_sdl_breadcrumb_view *view,
     }
 }
 
+/**
+ * @brief Draws the breadcrumb surface and the visible path, overflow, and focus indicators.
+ * @param view Borrowed prepared path snapshot; not NULL.
+ * @param surface Borrowed framebuffer with ancestor and dirty clip; not NULL.
+ * @param now Current animation time in milliseconds modulo 2^32.
+ * @param background Resolved RGB background of the breadcrumb bar.
+ * @param focused Non-zero draws the keyboard focus indicator when enabled.
+ * @param current Requested focused item index, normalized to the visible path.
+ * @return OK for a rendered or clipped path, ARGUMENT for invalid input, or a render error.
+ */
 tkui_status tkui_sdl_breadcrumb_view_draw(const tkui_sdl_breadcrumb_view *view,
                                           tkui_raster_surface *surface,
                                           uint32_t now,
@@ -332,13 +342,26 @@ tkui_status tkui_sdl_breadcrumb_view_draw(const tkui_sdl_breadcrumb_view *view,
     thickness = tkui_raster_internal_max(1, breadcrumb_pixels(view, 1));
     current = tkui_core_breadcrumb_navigate(
         view->geometry.count, view->layout.first_visible, current, TKUI_BREADCRUMB_NORMALIZE);
-    if (!tkui_raster_box(&clipped, &view->layout.bounds, background, background, 0))
+    int raised = view->enabled && !view->high_contrast &&
+                 view->theme.surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC;
+    tkui_color border = !raised                                         ? background
+                        : view->style.override_mask & TKUI_STYLE_BORDER ? view->style.border
+                                                                        : view->theme.border;
+    if (!tkui_raster_theme_box(&clipped,
+                               &view->layout.bounds,
+                               background,
+                               border,
+                               raised ? radius : 0,
+                               &view->theme,
+                               breadcrumb_pixels(view, 4),
+                               raised ? TKUI_RELIEF_RAISED : TKUI_RELIEF_FLAT))
     {
         return TKUI_ERROR_PLATFORM;
     }
     for (index = 0; index <= view->geometry.count; ++index)
     {
         const breadcrumb_item_view *item = &view->items[index];
+        tkui_core_rect face;
         int target = index == view->geometry.count ? TKUI_CORE_BREADCRUMB_OVERFLOW : index;
         tkui_breadcrumb_colors colors;
         tkui_status status;
@@ -346,6 +369,7 @@ tkui_status tkui_sdl_breadcrumb_view_draw(const tkui_sdl_breadcrumb_view *view,
         {
             continue;
         }
+        face = item->rect;
         colors = tkui_core_breadcrumb_colors(&view->theme,
                                              &view->style,
                                              background,
@@ -353,7 +377,18 @@ tkui_status tkui_sdl_breadcrumb_view_draw(const tkui_sdl_breadcrumb_view *view,
                                              view->enabled,
                                              tkui_motion_sample(&item->hover, now),
                                              tkui_motion_sample(&item->press, now));
-        if (!tkui_raster_box(&clipped, &item->rect, colors.fill, colors.border, radius) ||
+        if (raised)
+        {
+            /* Keep the frame visible around the hovered segment, including at the first corner. */
+            int smaller = tkui_raster_internal_min(face.right - face.left, face.bottom - face.top);
+            int inset = tkui_raster_internal_min(thickness, (smaller - 1) / 2);
+            face.left += inset;
+            face.top += inset;
+            face.right -= inset;
+            face.bottom -= inset;
+        }
+        if (((!raised || colors.fill != background || colors.border != background) &&
+             !tkui_raster_box(&clipped, &face, colors.fill, colors.border, radius)) ||
             (focused && view->enabled && current == target &&
              !tkui_raster_focus(&clipped,
                                 &item->rect,

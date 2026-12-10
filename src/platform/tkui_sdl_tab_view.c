@@ -925,6 +925,8 @@ static tkui_status tab_draw_header(const tkui_sdl_tab_view *view,
         view, &item->style, TKUI_STYLE_BACKGROUND, selected ? selected_fill : view->strip);
     tkui_color text, border;
     tkui_status status = TKUI_OK;
+    int press = tkui_motion_sample(&item->motion[1], now);
+    const tkui_theme *lighting = !view->high_contrast && available ? &view->theme : NULL;
     /* The text, the close button and the hit zone retain the measured dimensions even at the minimum
      * height of the strip. */
     inset_x = tkui_raster_internal_min(inset_x, (shape.right - shape.left) / 4);
@@ -941,15 +943,39 @@ static tkui_status tab_draw_header(const tkui_sdl_tab_view *view,
                                   view->high_contrast,
                                   available,
                                   tkui_motion_sample(&item->motion[0], now),
-                                  tkui_motion_sample(&item->motion[1], now));
+                                  press);
     }
     text = tkui_core_tab_text(
         &view->theme, &view->style, &item->style, fill, view->high_contrast, available);
     border = tab_color(view, &item->style, TKUI_STYLE_BORDER, selected ? view->border : fill);
     tab_clip(&clipped, &view->layout.viewport);
-    if (!tkui_raster_box(&clipped, &shape, fill, border, radius))
+    if (!tkui_raster_theme_box(&clipped,
+                               &shape,
+                               fill,
+                               border,
+                               radius,
+                               lighting,
+                               tab_pixels(view, 4),
+                               selected ? TKUI_RELIEF_RAISED - press : -press))
     {
         return TKUI_ERROR_PLATFORM;
+    }
+    if (selected && lighting && lighting->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC)
+    {
+        int inset = radius / 2 + tab_pixels(view, 2);
+        int thickness = tkui_raster_internal_max(1, tab_pixels(view, 2));
+        if (shape.right - shape.left > 2 * inset && shape.bottom - shape.top > 2 * thickness)
+        {
+            tkui_core_rect line = { shape.left + inset,
+                                    shape.bottom - 2 * thickness,
+                                    shape.right - inset,
+                                    shape.bottom - thickness };
+            tkui_color mark = tkui_core_contrast_color(lighting, 0, lighting->accent, fill, 3.0);
+            if (!tkui_raster_box(&clipped, &line, mark, mark, thickness / 2))
+            {
+                return TKUI_ERROR_PLATFORM;
+            }
+        }
     }
     if (focused && available && view->state.focus == index &&
         !tkui_raster_focus(
@@ -988,7 +1014,7 @@ static tkui_status tab_draw_header(const tkui_sdl_tab_view *view,
 }
 
 /**
- * @brief Draws the page frame, headers and service buttons with common shapes and caption renderer.
+ * @brief Draws the themed page frame, headers and service buttons with common shapes and captions.
  * @param view A non-null, initialized snapshot.
  * @param surface Borrowed framebuffer from ancestor/dirty clip, not NULL; fields are preserved.
  * @param now Monotonic milliseconds modulo 2^32 for transitions.
@@ -1021,7 +1047,14 @@ tkui_status tkui_sdl_tab_view_draw(const tkui_sdl_tab_view *view,
     panel = view->bounds;
     panel.top = view->layout.strip.bottom;
     if (panel.bottom > panel.top &&
-        !tkui_raster_box(&clipped, &panel, view->content, view->border, view->radius))
+        !tkui_raster_theme_box(&clipped,
+                               &panel,
+                               view->content,
+                               view->border,
+                               view->radius,
+                               view->enabled && !view->high_contrast ? &view->theme : NULL,
+                               tab_pixels(view, 4),
+                               TKUI_RELIEF_INSET))
     {
         return TKUI_ERROR_PLATFORM;
     }

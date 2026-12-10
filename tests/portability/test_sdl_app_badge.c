@@ -112,7 +112,7 @@ static void text_and_metrics(tkui_app *app)
 }
 
 /**
- * @brief Checks real pixel tags, dirty frame, off, style and system HC.
+ * @brief Checks badge fill beyond the relief band, partial redraw, style and high contrast.
  * @param app Live application UI thread, not NULL; OS settings are not changed.
  * @return Returns nothing; the framebuffer and window are released.
  */
@@ -145,12 +145,16 @@ static void rendering(tkui_app *app)
         {
             CHECK(tkui_app_set_preset(app, (tkui_theme_preset)preset, (tkui_theme_mode)mode) ==
                   TKUI_OK);
+            const tkui_theme *theme = &app->state.effective_theme;
+            int accent = preset == TKUI_THEME_NEUMORPHIC && !app->state.high_contrast;
             for (disabled = 0; disabled < 2; ++disabled)
             {
-                int x = badge->state.layout_bounds.right - 4;
+                int x =
+                    badge->state.layout_bounds.right - (accent ? tkui_sdl_app_px(window, 7) : 4);
                 int y = (badge->state.layout_bounds.top + badge->state.layout_bounds.bottom) / 2;
-                tkui_color fill = disabled ? app->state.effective_theme.disabled
-                                           : app->state.effective_theme.surface_raised;
+                tkui_color fill = disabled ? theme->disabled
+                                  : accent ? theme->accent
+                                           : theme->surface_raised;
                 tkui_set_enabled(badge, !disabled);
                 surface.clip.right = 300;
                 surface.clip.bottom = 160;
@@ -180,7 +184,7 @@ static void rendering(tkui_app *app)
     CHECK(tkui_set_style(badge, &style) == TKUI_OK);
     if (pixels)
     {
-        int x = badge->state.layout_bounds.right - 4;
+        int x = badge->state.layout_bounds.right - tkui_sdl_app_px(window, 7);
         int y = (badge->state.layout_bounds.top + badge->state.layout_bounds.bottom) / 2;
         surface.clip.right = 300;
         surface.clip.bottom = 160;

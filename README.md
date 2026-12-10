@@ -127,6 +127,7 @@ to display the submitted text.
 | Executable | What to try |
 | --- | --- |
 | `demo_c`, `demo_cpp` | Switch themes and explore the controls, collections and editor. [Component gallery](docs/components.md) |
+| `componentsdemo` | Explore the Neumorphic preset in light and dark modes. [Neumorphic components demo](examples/componentsdemo/readme.md) |
 | `theme_designer` | Preview and save themes, then export C99 or C++14 source. [Theme Designer](examples/theme_designer/readme.md) |
 | `demo_utf8`, `demo_cpp_utf8` | Submit UTF-8 text with Enter and close a window from an event handler. [C tutorial](docs/tutorial-c.md) · [C++ tutorial](docs/tutorial-cpp.md) |
 | `objects_cpp` | Build a scene with typed C++ component references. [Source](examples/objects_cpp/objects_cpp.cpp) |

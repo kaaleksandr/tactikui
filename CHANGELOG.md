@@ -4,6 +4,7 @@
 
 - Release tags now set the SDK package version and generate the public `<tactik/version.h>` header.
 - Added the Tactical preset with light, dark and system modes.
+- Added the Neumorphic preset and `componentsdemo`. The new `surface_effect` field in `tkui_theme` and `tkui_theme_utf8` requires rebuilding consumers when upgrading the SDK.
 - Updated the color picker and the focus indicator. High contrast still uses a solid focus indicator with system colors.
 - Added Theme Designer, which previews and saves themes and exports C99 and C++14 source.
 - Added 43 focused component examples, plus gallery and application examples with recorded demonstrations.

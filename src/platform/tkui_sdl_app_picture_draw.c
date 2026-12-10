@@ -38,7 +38,7 @@ tkui_status tkui_sdl_app_picture_measure(
 }
 
 /**
- * @brief Draws frame and image by common CPU renderer with clip ancestors and dirty.
+ * @brief Draws the themed frame and image with ancestor and dirty-region clipping.
  * @param surface Borrowed framebuffer with valid clip; not NULL.
  * @param window Live window of the current frame under SDK guard; not NULL.
  * @param node The placed PictureBox of the current window; not NULL, pixels are borrowed before returned.
@@ -51,6 +51,7 @@ tkui_sdl_status tkui_sdl_app_picture_draw(tkui_raster_surface *surface,
     const tkui_theme *theme = &node->state.app->state.effective_theme;
     unsigned mask = node->state.style.override_mask;
     int high_contrast = node->state.app->state.high_contrast;
+    int enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
     tkui_color background = !high_contrast && (mask & TKUI_STYLE_BACKGROUND)
                                 ? node->state.style.background
                                 : theme->surface;
@@ -69,7 +70,14 @@ tkui_sdl_status tkui_sdl_app_picture_draw(tkui_raster_surface *surface,
                                 node->state.picture.width,
                                 node->state.picture.height,
                                 (size_t)node->state.picture.width };
-    if (!tkui_raster_box(surface, &bounds, background, border, radius))
+    if (!tkui_raster_theme_box(surface,
+                               &bounds,
+                               background,
+                               border,
+                               radius,
+                               high_contrast ? NULL : theme,
+                               tkui_sdl_app_px(window, 4),
+                               enabled ? TKUI_RELIEF_RAISED : TKUI_RELIEF_FLAT))
     {
         return TKUI_SDL_PLATFORM;
     }
@@ -122,7 +130,7 @@ tkui_sdl_status tkui_sdl_app_picture_draw(tkui_raster_surface *surface,
                                   &destination,
                                   &inner,
                                   radius > thickness ? radius - thickness : 0,
-                                  tkui_core_tree_enabled(&tkui_sdl_app_tree, node),
+                                  enabled,
                                   node->state.picture.size_mode == TKUI_PICTURE_FILL)
                ? TKUI_SDL_OK
                : TKUI_SDL_PLATFORM;

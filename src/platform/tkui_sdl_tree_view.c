@@ -923,7 +923,7 @@ static tkui_status draw_check(const tkui_sdl_tree_view *view,
 }
 
 /**
- * @brief Draws an unchangeable tree snapshot or an empty caption with common CPU shapes and captions.
+ * @brief Draws the tree frame, immutable row snapshot or empty caption with common shapes.
  * @param view The finished snapshot is not NULL; the source model is not needed.
  * @param surface Borrowed framebuffer, not NULL; preserves body/dirty clipping.
  * @param now Monotonic milliseconds modulo 2^32 for sampling transitions.
@@ -948,7 +948,14 @@ tkui_status tkui_sdl_tree_view_draw(const tkui_sdl_tree_view *view,
         colors.border = tkui_core_contrast_color(
             &view->theme, view->high_contrast, view->theme.control_border, colors.background, 3.0);
     }
-    if (!tkui_raster_box(surface, &view->bounds, colors.background, colors.border, view->radius))
+    if (!tkui_raster_theme_box(surface,
+                               &view->bounds,
+                               colors.background,
+                               colors.border,
+                               view->radius,
+                               view->enabled && !view->high_contrast ? &view->theme : NULL,
+                               pixels(view, 5),
+                               TKUI_RELIEF_INSET))
     {
         return TKUI_ERROR_ARGUMENT;
     }

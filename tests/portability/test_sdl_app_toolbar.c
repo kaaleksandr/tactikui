@@ -287,7 +287,7 @@ static void keyboard_cases(tkui_app *app)
 }
 
 /**
- * @brief Checks panel/separator pixels and full and partial frame equality.
+ * @brief Checks toolbar interior fill, separator color and full and partial frame equality.
  * @param app Live application UI thread, not NULL; OS settings are not changed.
  * @return Returns nothing; framebuffer and window are released, HC is restored.
  */
@@ -313,7 +313,7 @@ static void rendering_cases(tkui_app *app)
     for (preset = TKUI_THEME_GOLD; pixels && reference && preset < TKUI_THEME_PRESET_COUNT;
          ++preset)
     {
-        for (mode = 0; mode < 2; ++mode)
+        for (mode = TKUI_THEME_MODE_SYSTEM; mode <= TKUI_THEME_MODE_DARK; ++mode)
         {
             CHECK(tkui_app_set_preset(app, (tkui_theme_preset)preset, (tkui_theme_mode)mode) ==
                   TKUI_OK);
@@ -328,6 +328,9 @@ static void rendering_cases(tkui_app *app)
                              separator->state.layout_bounds.left) /
                                 2;
                     int y = (bar->state.layout_bounds.top + bar->state.layout_bounds.bottom) / 2;
+                    int interior_x =
+                        second->state.layout_bounds.right +
+                        (bar->state.layout_bounds.right - second->state.layout_bounds.right) / 2;
                     tkui_set_enabled(bar, !disabled);
                     surface.clip.left = surface.clip.top = 0;
                     surface.clip.right = 640;
@@ -336,7 +339,7 @@ static void rendering_cases(tkui_app *app)
                     CHECK(tkui_sdl_app_text_draw(&surface, window) == TKUI_SDL_OK);
                     CHECK(separator->state.layout_placed && !separator->state.tool_bar.hidden);
                     CHECK((pixels[y * 640 + x] & 0xffffff) == app->state.effective_theme.border);
-                    CHECK((pixels[y * 640 + bar->state.layout_bounds.left + 2] & 0xffffff) ==
+                    CHECK((pixels[y * 640 + interior_x] & 0xffffff) ==
                           app->state.effective_theme.surface);
                     CHECK((pixels[bar->state.layout_bounds.top * 640 +
                                   bar->state.layout_bounds.left] &
@@ -374,7 +377,7 @@ static void rendering_cases(tkui_app *app)
     CHECK(tkui_set_style(separator, &style) == TKUI_OK);
     for (mode = 0; pixels && mode < 2; ++mode)
     {
-        int x, y;
+        int x, y, interior_x;
         if (mode)
         {
             tkui_system_preferences preferences;
@@ -389,13 +392,15 @@ static void rendering_cases(tkui_app *app)
         }
         x = (separator->state.layout_bounds.left + separator->state.layout_bounds.right) / 2;
         y = (bar->state.layout_bounds.top + bar->state.layout_bounds.bottom) / 2;
+        interior_x = second->state.layout_bounds.right +
+                     (bar->state.layout_bounds.right - second->state.layout_bounds.right) / 2;
         surface.clip.right = 640;
         surface.clip.bottom = 360;
         CHECK(tkui_raster_fill(&surface, app->state.effective_theme.background));
         CHECK(tkui_sdl_app_text_draw(&surface, window) == TKUI_SDL_OK);
         CHECK((pixels[y * 640 + x] & 0xffffff) ==
               (mode ? app->state.effective_theme.border : style.border));
-        CHECK((pixels[y * 640 + bar->state.layout_bounds.left + 2] & 0xffffff) ==
+        CHECK((pixels[y * 640 + interior_x] & 0xffffff) ==
               (mode ? app->state.effective_theme.background : style.background));
     }
     free(reference);

@@ -10,7 +10,8 @@ typedef struct designer
     tkui_window *window, *preview;
     tkui_widget *sample_content, *sample_buttons;
     tkui_widget *open, *save, *preset, *apply_preset, *show_preview, *font, *language, *copy;
-    tkui_widget *code, *status, *contrast, *colors[THEME_COLOR_COUNT], *numbers[THEME_INT_COUNT];
+    tkui_widget *code, *status, *contrast, *surface_effect;
+    tkui_widget *colors[THEME_COLOR_COUNT], *numbers[THEME_INT_COUNT];
     tkui_theme_utf8 theme;
     tkui_color_dialog_options picker;
     char source[THEME_OUTPUT_CAPACITY];
@@ -75,7 +76,7 @@ static void refresh_source(designer *view)
 }
 
 /**
- * @brief Updates the editor fields and representative contrast ratios from the theme.
+ * @brief Updates the palette, metrics, surface effect and contrast in the editor.
  * @param view Borrowed live designer, not NULL.
  * @return No return value. Programmatic changes do not feed back into the theme.
  */
@@ -109,6 +110,8 @@ static void refresh(designer *view)
             tkui_number_box_set_value(view->numbers[index], value);
         }
     }
+    tkui_set_checked(view->surface_effect,
+                     view->theme.surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC);
     snprintf(font_caption, sizeof(font_caption), "Font: %s", view->theme.font_family);
     tkui_set_text_utf8(view->font, font_caption);
     snprintf(caption,
@@ -360,7 +363,7 @@ static void choose_file(designer *view, int saving)
 }
 
 /**
- * @brief Handles editor input and document actions from the shared event router.
+ * @brief Handles theme fields, surface effect changes and document actions.
  * @param event Borrowed event snapshot, not NULL.
  * @param context Borrowed live designer, not NULL.
  * @return No return value. May open a modal window.
@@ -383,6 +386,17 @@ static void receive(tkui_event_utf8 *event, void *context)
         if (event->source == view->language)
         {
             refresh_source(view);
+            return;
+        }
+        if (event->source == view->surface_effect)
+        {
+            tkui_theme_utf8 next = view->theme;
+            next.surface_effect = tkui_get_checked(event->source) ? TKUI_SURFACE_EFFECT_NEUMORPHIC
+                                                                  : TKUI_SURFACE_EFFECT_NONE;
+            if (next.surface_effect != view->theme.surface_effect)
+            {
+                publish(view, &next, 1, "Unsaved changes");
+            }
             return;
         }
         for (index = 0; index < THEME_INT_COUNT; ++index)
@@ -484,7 +498,7 @@ static tkui_widget *command(designer *view,
 }
 
 /**
- * @brief Builds the palette and typography pages inside the editor's property pane.
+ * @brief Builds the palette, type and surface controls in the editor's property pane.
  * @param view Borrowed live designer, not NULL.
  * @param tabs Borrowed tab view, not NULL.
  * @return Nonzero when all required editors were created.
@@ -549,7 +563,9 @@ static int build_properties(designer *view, tkui_widget *tabs)
         }
         view->numbers[index] = input;
     }
-    return 1;
+    view->surface_effect = tkui_toggle_switch_utf8(numbers, "Neumorphic surfaces");
+    return view->surface_effect &&
+           tkui_on_event_utf8(view->surface_effect, receive, view, NULL) == TKUI_OK;
 }
 
 /**

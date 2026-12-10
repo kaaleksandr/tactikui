@@ -476,7 +476,7 @@ static int scroll_parts(const tkui_widget *node,
 }
 
 /**
- * @brief Draws both bands of the common CPU rendering, keeping the dirty clip.
+ * @brief Draws the scrollbar thumbs and their current relief within the dirty clip.
  * @param surface Borrowed framebuffer, not NULL.
  * @param window Borrowed scale window, not NULL.
  * @param node Borrowed ScrollView, not NULL.
@@ -502,6 +502,7 @@ tkui_sdl_status tkui_sdl_app_scroll_draw(tkui_raster_surface *surface,
     {
         tkui_core_rect track, thumb;
         tkui_color fill = enabled ? theme->control_border : theme->muted;
+        int relief = TKUI_RELIEF_FLAT;
         int inset = tkui_sdl_app_px(window, 3);
         int radius =
             tkui_sdl_app_px(window,
@@ -518,14 +519,11 @@ tkui_sdl_status tkui_sdl_app_scroll_draw(tkui_raster_surface *surface,
         }
         if (enabled)
         {
-            fill = tkui_core_color_mix(
-                fill,
-                theme->accent,
-                (unsigned)tkui_motion_sample(&node->state.button_hover_motion[vertical], now) / 3);
-            fill = tkui_core_color_mix(
-                fill,
-                theme->accent,
-                (unsigned)tkui_motion_sample(&node->state.button_press_motion[vertical], now) / 2);
+            int hover = tkui_motion_sample(&node->state.button_hover_motion[vertical], now);
+            int pressed = tkui_motion_sample(&node->state.button_press_motion[vertical], now);
+            relief = (170 + hover / 3) * (255 - pressed) / 255 - pressed;
+            fill = tkui_core_color_mix(fill, theme->accent, (unsigned)hover / 3);
+            fill = tkui_core_color_mix(fill, theme->accent, (unsigned)pressed / 2);
             if (!(node->state.style.override_mask & TKUI_STYLE_BORDER) || high_contrast)
             {
                 fill = tkui_core_contrast_color(theme, high_contrast, fill, background, 3.0);
@@ -536,7 +534,14 @@ tkui_sdl_status tkui_sdl_app_scroll_draw(tkui_raster_surface *surface,
         thumb.right -= inset;
         thumb.bottom -= inset;
         if (thumb.right > thumb.left && thumb.bottom > thumb.top &&
-            !tkui_raster_box(surface, &thumb, fill, fill, radius))
+            !tkui_raster_theme_box(surface,
+                                   &thumb,
+                                   fill,
+                                   fill,
+                                   radius,
+                                   high_contrast ? NULL : theme,
+                                   inset / 2,
+                                   relief))
         {
             return TKUI_SDL_PLATFORM;
         }

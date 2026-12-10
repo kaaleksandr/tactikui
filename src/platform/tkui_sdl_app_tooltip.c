@@ -152,7 +152,7 @@ static tkui_status tooltip_cancel(tkui_window *window)
 }
 
 /**
- * @brief Draws a ready-made readonly caption with AA border and contrasting theme palette.
+ * @brief Draws a readonly caption on a contrasting tooltip surface with a rounded border.
  * @param surface Borrowed framebuffer from dirty clip, not NULL.
  * @param context Custom ready panel, not NULL; callbacks are not called.
  * @return SDL_OK or PLATFORM when the finished drawing is broken.
@@ -161,16 +161,24 @@ static tkui_sdl_status tooltip_draw(tkui_raster_surface *surface, void *context)
 {
     tkui_sdl_app_tooltip *popup = (tkui_sdl_app_tooltip *)context;
     tkui_core_rect bounds = { 0, 0, popup->size.pixel_width, popup->size.pixel_height };
+    const tkui_theme *theme = &popup->theme;
+    int raised = !popup->high_contrast && theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC;
+    tkui_color background =
+        raised ? tkui_core_color_mix(theme->text, theme->surface, 32) : theme->surface;
+    tkui_color border = raised ? tkui_core_color_mix(background, theme->border, 48) : theme->border;
     tkui_label_view_colors colors;
     colors.text = tkui_core_contrast_color(
-        &popup->theme, popup->high_contrast, popup->theme.text, popup->theme.surface, 4.5);
-    colors.selection_background = popup->theme.accent;
-    colors.selection_text = popup->theme.accent_text;
-    if (!tkui_raster_box(surface,
-                         &bounds,
-                         popup->theme.surface,
-                         popup->theme.border,
-                         tooltip_px(popup->size.display_scale, popup->theme.radius)) ||
+        theme, popup->high_contrast, raised ? theme->background : theme->text, background, 4.5);
+    colors.selection_background = theme->accent;
+    colors.selection_text = theme->accent_text;
+    if (!tkui_raster_theme_box(surface,
+                               &bounds,
+                               background,
+                               border,
+                               tooltip_px(popup->size.display_scale, theme->radius),
+                               raised ? theme : NULL,
+                               tooltip_px(popup->size.display_scale, 3),
+                               TKUI_RELIEF_RAISED) ||
         tkui_label_view_draw(popup->label->view, surface, &colors, 0) != TKUI_OK)
     {
         return TKUI_SDL_PLATFORM;

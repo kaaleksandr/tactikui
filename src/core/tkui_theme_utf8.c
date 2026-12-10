@@ -130,6 +130,7 @@ tkui_status tkui_core_theme_from_utf8(const tkui_theme_utf8 *input, tkui_theme *
     result.success = input->success;
     result.panel_border = input->panel_border;
     result.shortcut_background = input->shortcut_background;
+    result.surface_effect = input->surface_effect;
     *output = result;
     return TKUI_OK;
 }
@@ -176,6 +177,7 @@ tkui_status tkui_core_theme_to_utf8(const tkui_theme *input, tkui_theme_utf8 *ou
     result.success = input->success;
     result.panel_border = input->panel_border;
     result.shortcut_background = input->shortcut_background;
+    result.surface_effect = input->surface_effect;
     *output = result;
     return TKUI_OK;
 }
@@ -283,8 +285,9 @@ void tkui_theme_dark_utf8(tkui_theme_utf8 *theme)
  */
 const char *tkui_theme_preset_name_utf8(tkui_theme_preset preset)
 {
-    static const char *const names[TKUI_THEME_PRESET_COUNT] = { "Gold",  "Blue", "Turquoise",
-                                                                "Olive", "Red",  "Tactical" };
+    static const char *const names[TKUI_THEME_PRESET_COUNT] = { "Gold",      "Blue", "Turquoise",
+                                                                "Olive",     "Red",  "Tactical",
+                                                                "Neumorphic" };
     if (preset < TKUI_THEME_GOLD || preset >= TKUI_THEME_PRESET_COUNT)
     {
         return NULL;

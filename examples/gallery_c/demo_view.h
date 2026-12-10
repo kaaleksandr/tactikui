@@ -1043,7 +1043,7 @@ static void demo_build_chart_page(demo_view *view, tkui_widget *page)
 #include "demo_sprite_view.h"
 
 /**
- * @brief Creates C99 gallery pages in the given window and fills them with components.
+ * @brief Creates the C99 theme picker and component pages in the given window.
  * @param view Non-null, caller-owned state of the demo window.
  * @param app Script application; active object in current thread, no ownership transfer.
  * @param window Script window; active object, ownership is not transferred.
@@ -1099,7 +1099,7 @@ static tkui_status demo_build(demo_view *view, tkui_app *app, tkui_window *windo
         view->preset_buttons[index] = demo_layout(
             view,
             tkui_button_utf8(presets, tkui_theme_preset_name_utf8((tkui_theme_preset)index)),
-            TKUI_FILL,
+            index == TKUI_THEME_NEUMORPHIC ? 112 : TKUI_FILL,
             32,
             0,
             0);

@@ -542,6 +542,7 @@ static tkui_status datetime_button(const tkui_sdl_datetime_view *view,
     tkui_button_appearance appearance = { 0 };
     tkui_core_rect bounds;
     tkui_color fill, border, text;
+    int press;
     if (!tkui_sdl_datetime_view_rect(view, target, &bounds))
     {
         return TKUI_OK;
@@ -552,19 +553,21 @@ static tkui_status datetime_button(const tkui_sdl_datetime_view *view,
     appearance.variant = target == 3 ? TKUI_BUTTON_PRIMARY : TKUI_BUTTON_SECONDARY;
     appearance.enabled = 1;
     appearance.high_contrast = view->high_contrast;
-    fill = tkui_core_button_fill(&appearance,
-                                 tkui_motion_sample(&view->hover[target - 3], now),
-                                 tkui_motion_sample(&view->press[target - 3], now));
+    press = tkui_motion_sample(&view->press[target - 3], now);
+    fill = tkui_core_button_fill(
+        &appearance, tkui_motion_sample(&view->hover[target - 3], now), press);
     border = tkui_core_button_border(&appearance, fill);
     text = tkui_core_button_text(&appearance, fill);
-    if (!tkui_raster_box_gradient(
-            surface,
-            &bounds,
-            tkui_core_button_top(
-                &appearance, fill, tkui_motion_sample(&view->press[target - 3], now)),
-            fill,
-            border,
-            view->radius))
+    if (!tkui_raster_theme_box_gradient(surface,
+                                        &bounds,
+                                        tkui_core_button_top(&appearance, fill, press),
+                                        fill,
+                                        border,
+                                        view->radius,
+                                        view->high_contrast ? NULL : &view->theme,
+                                        datetime_pixels(view, 4),
+                                        TKUI_RELIEF_RAISED - 2 * press,
+                                        0))
     {
         return TKUI_ERROR_PLATFORM;
     }
@@ -592,6 +595,13 @@ static tkui_status datetime_button(const tkui_sdl_datetime_view *view,
     return tkui_caption_view_draw(view->frame.captions[target], surface, text);
 }
 
+/**
+ * @brief Draws a date or time panel with its visible fields and action buttons.
+ * @param view Borrowed prepared panel snapshot; not NULL.
+ * @param surface Borrowed framebuffer initialized with the current panel clip; not NULL.
+ * @param now Current animation time in milliseconds modulo 2^32.
+ * @return OK for a rendered or clipped panel, ARGUMENT for invalid input, or a render error.
+ */
 tkui_status tkui_sdl_datetime_view_draw(const tkui_sdl_datetime_view *view,
                                         tkui_raster_surface *surface,
                                         uint32_t now)
@@ -623,7 +633,14 @@ tkui_status tkui_sdl_datetime_view_draw(const tkui_sdl_datetime_view *view,
                : tkui_core_contrast_color(
                      &view->theme, view->high_contrast, view->theme.text, fill, 4.5);
     bounds = (tkui_core_rect){ 0, 0, view->frame.width, view->frame.height };
-    if (!tkui_raster_box(&target, &bounds, fill, border, view->radius))
+    if (!tkui_raster_theme_box(&target,
+                               &bounds,
+                               fill,
+                               border,
+                               view->radius,
+                               view->high_contrast ? NULL : &view->theme,
+                               datetime_pixels(view, 5),
+                               TKUI_RELIEF_RAISED))
     {
         return TKUI_ERROR_PLATFORM;
     }

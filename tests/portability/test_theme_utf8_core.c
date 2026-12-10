@@ -29,7 +29,7 @@ static void check(int valid, const char *expression, int line)
 #define CHECK(expression) check((expression) != 0, #expression, __LINE__)
 
 /**
- * @brief Checks roundtrip BMP/non-BMP, meaningful topic fields and platform representation.
+ * @brief Checks roundtrip font names, color fields, and surface lighting across encodings.
  * @return Nothing returned; no models and OSes created, no allocations.
  */
 static void test_roundtrip(void)
@@ -40,8 +40,10 @@ static void test_roundtrip(void)
     memcpy(input.font_family, "A\xd0\x96\xf0\x9f\x9a\x80", sizeof("A\xd0\x96\xf0\x9f\x9a\x80"));
     input.font_weight = 537;
     input.control_border = 0x123456;
+    input.surface_effect = TKUI_SURFACE_EFFECT_NEUMORPHIC;
     CHECK(tkui_core_theme_from_utf8(&input, &converted) == TKUI_OK);
     CHECK(converted.font_family[0] == L'A' && converted.font_family[1] == 0x416);
+    CHECK(converted.surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC);
     if (sizeof(wchar_t) == 2)
     {
         CHECK(converted.font_family[2] == 0xd83d && converted.font_family[3] == 0xde80);
@@ -53,6 +55,7 @@ static void test_roundtrip(void)
     CHECK(tkui_core_theme_to_utf8(&converted, &output) == TKUI_OK);
     CHECK(!strcmp(input.font_family, output.font_family));
     CHECK(output.font_weight == 537 && output.control_border == 0x123456);
+    CHECK(output.surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC);
     CHECK(tkui_core_theme_from_utf8(&output, &repeated) == TKUI_OK);
     CHECK(tkui_core_themes_equal(&converted, &repeated));
     tkui_theme_light_utf8(&input);

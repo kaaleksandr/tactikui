@@ -24,7 +24,7 @@ void tkui_system_preferences_init(tkui_system_preferences *preferences)
 }
 
 /**
- * @brief Allows HC palette after checking all inputs before changing output.
+ * @brief Applies system high contrast colors and clears decorative surface effects.
  * @param requested Borrowed theme; not NULL.
  * @param preferences Full image with RGB colors and flags 0/1; not NULL.
  * @param effective A mandatory output that allows an alias with requested.
@@ -58,6 +58,7 @@ tkui_status tkui_system_effective_theme(const tkui_theme *requested,
         result.accent_text = preferences->highlight_text;
         result.disabled = preferences->window;
         result.radius = 0;
+        result.surface_effect = TKUI_SURFACE_EFFECT_NONE;
     }
     *effective = result;
     return TKUI_OK;

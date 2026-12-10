@@ -8,7 +8,7 @@
 #include <string.h>
 
 /**
- * @brief Checks the defaults of the drag wheel/both axes and HC of all presets without changing the OS.
+ * @brief Checks input defaults and high contrast colors and effects for all presets.
  * @return 0 on success; assert stops the check on priority/atomicity error.
  */
 int main(void)
@@ -50,6 +50,7 @@ int main(void)
             assert(effective.text == 0 && effective.control_border == 0 && effective.focus == 0);
             assert(effective.accent == 0 && effective.accent_text == 0xffffffu);
             assert(effective.radius == 0 && effective.error == effective.text);
+            assert(effective.surface_effect == TKUI_SURFACE_EFFECT_NONE);
             assert(effective.font_size == 27 && effective.control_height == 43);
             assert(effective.spacing == 19 && effective.font_weight == 700 &&
                    effective.font_italic);

@@ -973,7 +973,26 @@ static tkui_color text_background(const tkui_widget *node, const tkui_app *app)
 }
 
 /**
- * @brief Draws a decorative mark with a sprite or an AA figure and a prepared caption.
+ * @brief Reserves an internal shadow gutter for a decorative surface.
+ * @param bounds Full component rectangle in physical pixels, passed by value.
+ * @param margin Maximum gutter in physical pixels.
+ * @return The frame within the component, or the original rectangle for compact sizes.
+ */
+static tkui_core_rect text_shadow_frame(tkui_core_rect bounds, int margin)
+{
+    if ((int64_t)bounds.right - bounds.left > 8 * margin &&
+        (int64_t)bounds.bottom - bounds.top > 8 * margin)
+    {
+        bounds.left += margin;
+        bounds.right -= margin;
+        bounds.top += margin;
+        bounds.bottom -= margin;
+    }
+    return bounds;
+}
+
+/**
+ * @brief Draws a decorative badge with a sprite or a themed surface and a prepared caption.
  * @param surface Borrowing framebuffer from component/ancestor/dirty clip, not NULL.
  * @param window Borrowed live window under SDK guard, not NULL.
  * @param node A Badge placed with a committed caption, not NULL; does not give any resources.
@@ -987,13 +1006,20 @@ static tkui_sdl_status text_draw_badge(tkui_raster_surface *surface,
     const tkui_theme *theme = &app->state.effective_theme;
     unsigned mask = app->state.high_contrast ? 0 : node->state.style.override_mask;
     int enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
+    int accent = enabled && !app->state.high_contrast &&
+                 theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC &&
+                 !(mask & TKUI_STYLE_BACKGROUND);
     tkui_color fill = !enabled                       ? theme->disabled
                       : mask & TKUI_STYLE_BACKGROUND ? node->state.style.background
+                      : accent                       ? theme->accent
                                                      : theme->surface_raised;
     tkui_color text = !enabled                 ? theme->muted
                       : mask & TKUI_STYLE_TEXT ? node->state.style.text
+                      : accent                 ? theme->accent_text
                                                : theme->text;
-    tkui_color border = mask & TKUI_STYLE_BORDER ? node->state.style.border : theme->border;
+    tkui_color border = mask & TKUI_STYLE_BORDER ? node->state.style.border
+                        : accent                 ? theme->accent
+                                                 : theme->border;
     int radius = tkui_sdl_app_px(
         window, mask & TKUI_STYLE_RADIUS ? node->state.style.radius : theme->radius);
     if ((!tkui_sdl_app_sprite_draw(surface,
@@ -1004,7 +1030,14 @@ static tkui_sdl_status text_draw_badge(tkui_raster_surface *surface,
                                    enabled ? TKUI_SPRITE_NORMAL : TKUI_SPRITE_DISABLED,
                                    0,
                                    0) &&
-         !tkui_raster_box(surface, &node->state.layout_bounds, fill, border, radius)) ||
+         !tkui_raster_theme_box(surface,
+                                &node->state.layout_bounds,
+                                fill,
+                                border,
+                                radius,
+                                app->state.high_contrast ? NULL : theme,
+                                tkui_sdl_app_px(window, 3),
+                                enabled ? TKUI_RELIEF_RAISED : TKUI_RELIEF_FLAT)) ||
         tkui_caption_view_draw(node->button->view, surface, text) != TKUI_OK)
     {
         return TKUI_SDL_PLATFORM;
@@ -1048,7 +1081,7 @@ static int text_draw_focus(tkui_raster_surface *surface,
 }
 
 /**
- * @brief Draws a button or choice with its sprite or palette and the usual focus and caption.
+ * @brief Draws a button or choice with its sprite or themed surface, focus and caption.
  * @param surface Borrowed framebuffer from component/ancestor/dirty clip; not NULL.
  * @param window Borrowed live window under SDK guard; not NULL.
  * @param node A placed Button/Checkbox/Radio/ToggleSwitch with committed resources; not NULL.
@@ -1064,6 +1097,7 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     const tkui_theme *theme = &app->state.effective_theme;
     tkui_button_appearance appearance;
     tkui_button_parts parts;
+    tkui_core_rect body = node->state.layout_bounds;
     tkui_color fill, border, text;
     unsigned sprite_state;
     if (node->state.kind == TKUI_TOGGLE_SWITCH)
@@ -1075,6 +1109,8 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     int split = menu && node->state.kind != TKUI_DROP_DOWN_BUTTON;
     int hover = tkui_motion_sample(&node->state.hover_motion, now);
     int press = tkui_motion_sample(&node->state.press_motion, now);
+    int depth = tkui_sdl_app_px(window, 5);
+    int relief;
     int radius = tkui_sdl_app_px(window,
                                  !app->state.high_contrast &&
                                          (node->state.style.override_mask & TKUI_STYLE_RADIUS)
@@ -1091,6 +1127,7 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
         node->state.checked != TKUI_UNCHECKED;
     appearance.high_contrast = app->state.high_contrast;
     appearance.invalid = node->state.validation.invalid;
+    const tkui_theme *lighting = appearance.high_contrast ? NULL : theme;
     sprite_state = appearance.enabled ? TKUI_SPRITE_NORMAL : TKUI_SPRITE_DISABLED;
     if (appearance.selected)
     {
@@ -1129,9 +1166,22 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
             !tkui_sdl_app_sprite_draw(
                 surface, window, node, &box, TKUI_SPRITE_INDICATOR, sprite_state, hover, press))
         {
+            int choice_relief = !choice.enabled  ? TKUI_RELIEF_FLAT
+                                : choice.checked ? TKUI_RELIEF_RAISED - 2 * press
+                                                 : TKUI_RELIEF_INSET;
             if (node->state.kind == TKUI_RADIO_BUTTON)
             {
-                if (!tkui_raster_circle(surface, &box, colors.fill, colors.border))
+                int drawn = lighting && lighting->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC
+                                ? tkui_raster_theme_box(surface,
+                                                        &box,
+                                                        colors.fill,
+                                                        colors.border,
+                                                        size / 2,
+                                                        lighting,
+                                                        depth,
+                                                        choice_relief)
+                                : tkui_raster_circle(surface, &box, colors.fill, colors.border);
+                if (!drawn)
                 {
                     return TKUI_SDL_PLATFORM;
                 }
@@ -1156,7 +1206,14 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
                 {
                     indicator_radius = tkui_raster_internal_min(radius, tkui_sdl_app_px(window, 4));
                 }
-                if (!tkui_raster_box(surface, &box, colors.fill, colors.border, indicator_radius) ||
+                if (!tkui_raster_theme_box(surface,
+                                           &box,
+                                           colors.fill,
+                                           colors.border,
+                                           indicator_radius,
+                                           lighting,
+                                           depth,
+                                           choice_relief) ||
                     (node->state.checked == TKUI_CHECKED &&
                      !tkui_raster_tick(surface, &box, thickness, colors.mark)) ||
                     (node->state.checked == TKUI_INDETERMINATE &&
@@ -1173,6 +1230,19 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     fill = tkui_core_button_fill(&appearance, hover, press);
     border = tkui_core_button_border(&appearance, fill);
     text = tkui_core_button_text(&appearance, fill);
+    relief = appearance.enabled && appearance.variant != TKUI_BUTTON_SUBTLE
+                 ? TKUI_RELIEF_RAISED - 2 * press
+                 : TKUI_RELIEF_FLAT;
+    if (lighting && lighting->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC &&
+        appearance.enabled && appearance.variant != TKUI_BUTTON_SUBTLE && !menu &&
+        !app->sprite_atlas && !node->state.picture.pixels &&
+        !(node->state.style.override_mask & TKUI_STYLE_FONT))
+    {
+        /* Reserve room only where the caption's existing horizontal padding permits it. */
+        int margin =
+            tkui_raster_internal_min(tkui_sdl_app_px(window, 3), text_padding(window, node));
+        body = text_shadow_frame(body, margin);
+    }
     if (node->state.kind == TKUI_HYPERLINK_BUTTON)
     {
         fill = appearance.background;
@@ -1199,14 +1269,18 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
                                       sprite_state,
                                       hover,
                                       press) &&
-            !tkui_raster_box_gradient(&primary,
-                                      &node->state.layout_bounds,
-                                      node->state.kind == TKUI_HYPERLINK_BUTTON
-                                          ? fill
-                                          : tkui_core_button_top(&appearance, fill, press),
-                                      fill,
-                                      border,
-                                      radius))
+            !tkui_raster_theme_box_gradient(&primary,
+                                            &body,
+                                            node->state.kind == TKUI_HYPERLINK_BUTTON
+                                                ? fill
+                                                : tkui_core_button_top(&appearance, fill, press),
+                                            fill,
+                                            border,
+                                            radius,
+                                            lighting,
+                                            depth,
+                                            relief,
+                                            body.left - node->state.layout_bounds.left))
         {
             return TKUI_SDL_PLATFORM;
         }
@@ -1237,12 +1311,19 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
                                           sprite_state,
                                           menu_hover,
                                           menu_press) &&
-                !tkui_raster_box_gradient(&arrow,
-                                          &node->state.layout_bounds,
-                                          tkui_core_button_top(&appearance, menu_fill, menu_press),
-                                          menu_fill,
-                                          menu_border,
-                                          radius))
+                !tkui_raster_theme_box_gradient(
+                    &arrow,
+                    &body,
+                    tkui_core_button_top(&appearance, menu_fill, menu_press),
+                    menu_fill,
+                    menu_border,
+                    radius,
+                    lighting,
+                    depth,
+                    appearance.enabled && appearance.variant != TKUI_BUTTON_SUBTLE
+                        ? TKUI_RELIEF_RAISED - 2 * menu_press
+                        : TKUI_RELIEF_FLAT,
+                    0))
             {
                 return TKUI_SDL_PLATFORM;
             }
@@ -1308,7 +1389,7 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     }
 draw_focus:
     if (appearance.enabled && window->input.focused == node->state.id &&
-        !text_draw_focus(surface, window, &node->state.layout_bounds, radius, fill))
+        !text_draw_focus(surface, window, &body, radius, fill))
     {
         return TKUI_SDL_PLATFORM;
     }
@@ -1317,7 +1398,7 @@ draw_focus:
 }
 
 /**
- * @brief Draws sprite and palette surfaces, focus and text while synchronizing live indicators.
+ * @brief Draws sprites, themed frames, focus and text while synchronizing live indicators.
  * @param surface Borrowed canvas framebuffer; not NULL, limited to dirty.
  * @param context Borrowed live tkui_window under SDK guard; not NULL.
  * @return SDL_OK or PLATFORM when the invariant of the finished drawing is violated; no user events.
@@ -1604,6 +1685,13 @@ tkui_sdl_status tkui_sdl_app_text_draw(tkui_raster_surface *surface, void *conte
                                                     0);
         if (node->edit || (!sprite_drawn && (mask & (TKUI_STYLE_BACKGROUND | TKUI_STYLE_BORDER))))
         {
+            tkui_core_rect frame = node->state.layout_bounds;
+            int enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
+            int relief = TKUI_RELIEF_FLAT;
+            int depth = tkui_sdl_app_px(window, 5);
+            int layout_frame =
+                node->state.kind == TKUI_COLUMN_LAYOUT || node->state.kind == TKUI_ROW_LAYOUT ||
+                node->state.kind == TKUI_GRID_LAYOUT || node->state.kind == TKUI_FORM_LAYOUT;
             tkui_color background =
                 node->edit ? !app->state.high_contrast && (mask & TKUI_STYLE_BACKGROUND)
                                  ? node->state.style.background
@@ -1617,7 +1705,21 @@ tkui_sdl_status tkui_sdl_app_text_draw(tkui_raster_surface *surface, void *conte
                                              : background;
             int radius = tkui_sdl_app_px(
                 window, mask & TKUI_STYLE_RADIUS ? node->state.style.radius : theme->radius);
-            if (node->state.validation.invalid && tkui_core_tree_enabled(&tkui_sdl_app_tree, node))
+            if (enabled && !app->state.high_contrast &&
+                theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC)
+            {
+                if (node->edit)
+                {
+                    relief = TKUI_RELIEF_INSET;
+                }
+                else if (layout_frame)
+                {
+                    int margin = tkui_raster_internal_min(depth, text_padding(window, node) / 2);
+                    frame = text_shadow_frame(frame, margin);
+                    relief = TKUI_RELIEF_RAISED;
+                }
+            }
+            if (node->state.validation.invalid && enabled)
             {
                 /* Both backends use the common error contrast; HC preserves the system color. */
                 border = tkui_core_validation_border_color(
@@ -1628,8 +1730,7 @@ tkui_sdl_status tkui_sdl_app_text_draw(tkui_raster_surface *surface, void *conte
                 /* The numeric field uses the same palette as the active native backend. */
                 tkui_number_appearance appearance = { theme,
                                                       &node->state.style,
-                                                      tkui_core_tree_enabled(&tkui_sdl_app_tree,
-                                                                             node),
+                                                      enabled,
                                                       app->state.high_contrast,
                                                       node->state.validation.invalid };
                 tkui_number_colors number = tkui_core_number_colors(&appearance);
@@ -1637,12 +1738,20 @@ tkui_sdl_status tkui_sdl_app_text_draw(tkui_raster_surface *surface, void *conte
                 border = number.border;
             }
             if (!sprite_drawn &&
-                !tkui_raster_box(&clipped, &node->state.layout_bounds, background, border, radius))
+                !tkui_raster_theme_box_gradient(&clipped,
+                                                &frame,
+                                                background,
+                                                background,
+                                                border,
+                                                radius,
+                                                theme,
+                                                depth,
+                                                relief,
+                                                frame.left - node->state.layout_bounds.left))
             {
                 return TKUI_SDL_PLATFORM;
             }
-            if (node->edit && node->edit->focused &&
-                tkui_core_tree_enabled(&tkui_sdl_app_tree, node) &&
+            if (node->edit && node->edit->focused && enabled &&
                 !text_draw_focus(&clipped, window, &node->state.layout_bounds, radius, background))
             {
                 return TKUI_SDL_PLATFORM;

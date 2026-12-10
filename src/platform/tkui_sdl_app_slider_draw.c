@@ -151,6 +151,7 @@ tkui_sdl_status tkui_sdl_app_slider_draw(tkui_raster_surface *surface,
     appearance.enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
     appearance.high_contrast = node->state.app->state.high_contrast;
     appearance.invalid = node->state.validation.invalid;
+    const tkui_theme *lighting = !appearance.high_contrast && appearance.enabled ? theme : NULL;
     state = appearance.enabled ? TKUI_SPRITE_NORMAL : TKUI_SPRITE_DISABLED;
     tkui_sdl_app_slider_layout_input(window, node, 0, &input);
     if (!tkui_core_slider_layout(&input, &metrics))
@@ -203,8 +204,14 @@ tkui_sdl_status tkui_sdl_app_slider_draw(tkui_raster_surface *surface,
                                       state,
                                       (unsigned)hover,
                                       (unsigned)press) &&
-            !tkui_raster_box(
-                surface, &metrics.track, colors.track, colors.track_border, thickness / 2))
+            !tkui_raster_theme_box(surface,
+                                   &metrics.track,
+                                   colors.track,
+                                   colors.track_border,
+                                   thickness / 2,
+                                   lighting,
+                                   tkui_sdl_app_px(window, 3),
+                                   TKUI_RELIEF_INSET))
         {
             return TKUI_SDL_PLATFORM;
         }
@@ -229,7 +236,14 @@ tkui_sdl_status tkui_sdl_app_slider_draw(tkui_raster_surface *surface,
                                       state,
                                       (unsigned)hover,
                                       (unsigned)press) &&
-            !tkui_raster_box(surface, &metrics.knob, colors.knob, colors.knob_border, radius))
+            !tkui_raster_theme_box(surface,
+                                   &metrics.knob,
+                                   colors.knob,
+                                   colors.knob_border,
+                                   radius,
+                                   lighting,
+                                   tkui_sdl_app_px(window, 4),
+                                   TKUI_RELIEF_RAISED - press))
         {
             return TKUI_SDL_PLATFORM;
         }

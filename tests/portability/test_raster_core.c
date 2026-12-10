@@ -386,7 +386,74 @@ static void test_gradient_channels(void)
 }
 
 /**
- * @brief Runs independent rasterization checks, including light gradients.
+ * @brief Checks themed relief against tiled redraws and the flat raster, including exterior clips.
+ * @return No return value; records lighting, border, clipping or geometry errors.
+ */
+static void test_theme_relief(void)
+{
+    const tkui_core_rect shape = { 7, 6, 30, 25 };
+    const tkui_core_rect extreme = { INT32_MIN, 6, INT32_MAX, 25 };
+    const uint32_t background = 0xffebe5d8u, fill = 0xffefe9ddu, border = 0xff83745du;
+    uint32_t full[TEST_WORDS], dirty[TEST_WORDS];
+    tkui_theme theme = { 0 };
+    int relief;
+
+    theme.background = background;
+    theme.surface_effect = TKUI_SURFACE_EFFECT_NEUMORPHIC;
+    for (relief = TKUI_RELIEF_INSET; relief <= TKUI_RELIEF_RAISED; relief += 255)
+    {
+        tkui_raster_surface output = prepare(full, 0xff000000u);
+        tkui_raster_surface tiles = prepare(dirty, output.alpha);
+        int x, y;
+        tkui_raster_fill(&output, background);
+        tkui_raster_fill(&tiles, background);
+        require(tkui_raster_theme_box_gradient(
+                    &output, &shape, fill, fill, border, 7, &theme, 5, relief, 5),
+                "themed relief renders successfully");
+        for (y = 0; y < TEST_HEIGHT; y += 3)
+        {
+            for (x = 0; x < TEST_WIDTH; x += 4)
+            {
+                tiles.clip = (tkui_core_rect){ x, y, x + 4, y + 3 };
+                require(tkui_raster_theme_box_gradient(
+                            &tiles, &shape, fill, fill, border, 7, &theme, 5, relief, 5),
+                        "themed relief redraws a clipped tile");
+            }
+        }
+        require(memcmp(full, dirty, sizeof(full)) == 0, "relief preserves partial redraws");
+        require(output.pixels[6 * TEST_STRIDE + 17] == border, "relief preserves the outline");
+        require(output.pixels[15 * TEST_STRIDE + 17] == fill, "relief preserves the center fill");
+        if (relief == TKUI_RELIEF_RAISED)
+        {
+            require(output.pixels[5 * TEST_STRIDE + 17] > background &&
+                        output.pixels[25 * TEST_STRIDE + 17] < background,
+                    "raised relief lights the upper edge and shades the lower edge");
+        }
+        else
+        {
+            require(output.pixels[5 * TEST_STRIDE + 17] == background &&
+                        output.pixels[25 * TEST_STRIDE + 17] == background,
+                    "flat and inset boxes leave the exterior clear");
+        }
+    }
+    {
+        tkui_raster_surface output = prepare(full, 0);
+        tkui_raster_surface flat = prepare(dirty, output.alpha);
+        require(tkui_raster_theme_box(
+                    &output, &extreme, fill, border, INT_MAX, &theme, INT_MAX, TKUI_RELIEF_RAISED),
+                "raised relief accepts full-width scrolled geometry");
+        output = prepare(full, 0);
+        theme.surface_effect = TKUI_SURFACE_EFFECT_NONE;
+        require(tkui_raster_theme_box(
+                    &output, &shape, fill, border, 7, &theme, 5, TKUI_RELIEF_RAISED) &&
+                    tkui_raster_box(&flat, &shape, fill, border, 7) &&
+                    memcmp(full, dirty, sizeof(full)) == 0,
+                "themes without a surface effect retain the regular raster");
+    }
+}
+
+/**
+ * @brief Runs independent rasterization checks for shapes, gradients and themed relief.
  * @return 0 for success; 1 for coverage, cut-off or atomicity failure mismatch.
  */
 int main(void)
@@ -396,6 +463,7 @@ int main(void)
     test_wide_box();
     test_gradient();
     test_gradient_channels();
+    test_theme_relief();
     if (!failures)
     {
         puts("Portable raster coverage, clipping and bounds checks passed.");

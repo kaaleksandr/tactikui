@@ -59,6 +59,15 @@ tkui_status tkui_sdl_app_toolbar_prepare(tkui_widget *node, const tkui_window *w
 #endif
 
 #ifdef TACTIK_SDL_APP_TEXT
+/**
+ * @brief Draws the toolbar surface or separator in its dirty region.
+ * @param surface Borrowed framebuffer clipped to the widget and dirty region, not NULL.
+ * @param window Borrowed window with the current display scale, not NULL.
+ * @param node Borrowed live toolbar or separator, not NULL.
+ * @param background Resolved widget RGB color including style overrides.
+ * @param parent_background Resolved parent RGB color exposed at rounded corners.
+ * @return SDL_OK or SDL_PLATFORM if the layout or raster operation fails.
+ */
 tkui_sdl_status tkui_sdl_app_toolbar_draw(tkui_raster_surface *surface,
                                           const tkui_window *window,
                                           const tkui_widget *node,
@@ -75,8 +84,14 @@ tkui_sdl_status tkui_sdl_app_toolbar_draw(tkui_raster_surface *surface,
             window, mask & TKUI_STYLE_RADIUS ? node->state.style.radius : theme->radius);
         return tkui_raster_box(
                    surface, &node->state.layout_bounds, parent_background, parent_background, 0) &&
-                       tkui_raster_box(
-                           surface, &node->state.layout_bounds, background, border, radius)
+                       tkui_raster_theme_box(surface,
+                                             &node->state.layout_bounds,
+                                             background,
+                                             border,
+                                             radius,
+                                             app->state.high_contrast ? NULL : theme,
+                                             tkui_sdl_app_px(window, 4),
+                                             TKUI_RELIEF_RAISED)
                    ? TKUI_SDL_OK
                    : TKUI_SDL_PLATFORM;
     }

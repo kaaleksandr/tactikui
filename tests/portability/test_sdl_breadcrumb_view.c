@@ -162,7 +162,7 @@ static void rendering_cases(const char *path)
         tkui_core_combo_model_dispose(&model);
         return;
     }
-    for (preset = TKUI_THEME_GOLD; preset <= TKUI_THEME_RED; ++preset)
+    for (preset = TKUI_THEME_GOLD; preset < TKUI_THEME_PRESET_COUNT; ++preset)
     {
         for (mode = TKUI_THEME_MODE_LIGHT; mode <= TKUI_THEME_MODE_DARK; ++mode)
         {

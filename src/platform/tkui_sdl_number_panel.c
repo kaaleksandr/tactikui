@@ -63,7 +63,7 @@ static int panel_motion(tkui_sdl_number_panel *panel)
 }
 
 /**
- * @brief Draws a common palette and two spin-figures in the dirty framebuffer panel.
+ * @brief Draws the popup frame and both spin commands inside the dirty framebuffer area.
  * @param surface The borrowed framebuffer before returning is not NULL.
  * @param context Borrowed live panel, not NULL.
  * @return SDL OK or PLATFORM when the general renderer fails.
@@ -76,19 +76,28 @@ static tkui_sdl_status panel_draw(tkui_raster_surface *surface, void *context)
     };
     tkui_number_colors field = tkui_core_number_colors(&appearance);
     tkui_core_rect bounds = { 0, 0, surface->width, surface->height }, parts[2];
-    tkui_number_button_metrics metrics = { panel_px(panel, 2),
-                                           panel_px(panel,
-                                                    panel->style.override_mask & TKUI_STYLE_RADIUS
-                                                        ? panel->style.radius
-                                                        : panel->theme.radius),
-                                           panel_px(panel, 10),
-                                           panel_px(panel, 1) };
+    tkui_number_button_metrics metrics = {
+        panel_px(panel, 2),
+        panel_px(panel,
+                 !panel->high_contrast && (panel->style.override_mask & TKUI_STYLE_RADIUS)
+                     ? panel->style.radius
+                     : panel->theme.radius),
+        panel_px(panel, 10),
+        panel_px(panel, 1)
+    };
     int part;
     if (metrics.thickness < 1)
     {
         metrics.thickness = 1;
     }
-    if (!tkui_raster_box(surface, &bounds, field.fill, field.border, metrics.radius))
+    if (!tkui_raster_theme_box(surface,
+                               &bounds,
+                               field.fill,
+                               field.border,
+                               metrics.radius,
+                               panel->high_contrast ? NULL : &panel->theme,
+                               panel_px(panel, 4),
+                               TKUI_RELIEF_RAISED))
     {
         return TKUI_SDL_PLATFORM;
     }

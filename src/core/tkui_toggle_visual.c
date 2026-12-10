@@ -31,7 +31,7 @@ static tkui_color toggle_state(
 }
 
 /**
- * @brief Allows the colors of the general ToggleSwitch with a contrasting outline on each frame.
+ * @brief Resolves the ToggleSwitch colors, including a neutral thumb for neumorphic tracks.
  * @param appearance Borrowed verified image; theme/style is not NULL.
  * @param on_amount Inclusion ratio 0..255.
  * @param hover Guidance ratio 0..255.
@@ -69,6 +69,8 @@ tkui_toggle_colors tkui_core_toggle_colors(const tkui_toggle_appearance *appeara
                                      theme->accent_text,
                                      custom_background ? style->background : on_fill,
                                      3.0);
+        int neutral_thumb = !appearance->high_contrast && !custom_background &&
+                            theme->surface_effect == TKUI_SURFACE_EFFECT_NEUMORPHIC;
         tkui_color hover_border = tkui_core_contrast_color(
             theme, appearance->high_contrast, theme->accent, appearance->background, 3.0);
         colors.fill = custom_background
@@ -84,10 +86,18 @@ tkui_toggle_colors tkui_core_toggle_colors(const tkui_toggle_appearance *appeara
         {
             colors.text = style->text;
         }
-        colors.thumb = tkui_core_color_mix(off_thumb, on_thumb, (unsigned)on_amount);
+        colors.thumb = neutral_thumb
+                           ? theme->surface_raised
+                           : tkui_core_color_mix(off_thumb, on_thumb, (unsigned)on_amount);
         /* The contour remains distinct even with close brightness of the mixed runner and track. */
         colors.thumb_border = tkui_core_contrast_color(
-            theme, appearance->high_contrast, colors.thumb, colors.fill, 3.0);
+            theme,
+            appearance->high_contrast,
+            neutral_thumb && tkui_color_contrast(colors.thumb, colors.fill) < 3.0
+                ? theme->control_border
+                : colors.thumb,
+            colors.fill,
+            3.0);
     }
     else
     {

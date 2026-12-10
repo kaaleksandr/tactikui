@@ -82,6 +82,22 @@ if(TACTIK_BUILD_SDL_APP_TEXT)
         tactik_compile_options(theme_designer)
         tactik_gui_executable(theme_designer)
     endif()
+    tactik_example_executable(componentsdemo examples/componentsdemo/componentsdemo.c)
+    if(TARGET componentsdemo)
+        target_link_libraries(componentsdemo PRIVATE tactik::ui)
+        tactik_compile_options(componentsdemo)
+        tactik_gui_executable(componentsdemo)
+        if(BUILD_TESTING)
+            target_compile_definitions(componentsdemo PRIVATE TACTIK_EXAMPLE_SMOKE=1)
+            add_test(NAME componentsdemo_light COMMAND componentsdemo --smoke)
+            add_test(NAME componentsdemo_dark COMMAND componentsdemo --smoke-dark)
+            add_test(NAME componentsdemo_compact COMMAND componentsdemo --smoke-compact)
+            add_test(NAME componentsdemo_dark_compact COMMAND componentsdemo --smoke-dark-compact)
+            set_tests_properties(componentsdemo_light componentsdemo_dark
+                componentsdemo_compact componentsdemo_dark_compact PROPERTIES LABELS gui TIMEOUT 30
+                ENVIRONMENT "TACTIK_SDL_FONT=${main_demo_font}")
+        endif()
+    endif()
     # Build each focused scene with the same window and event loop.
     set(component_examples
         window column_layout row_layout label button checkbox edit_line slider progress_bar
