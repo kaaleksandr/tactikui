@@ -121,26 +121,102 @@ static int worker(void *context)
 
 #ifdef TACTIK_SDL_APP_TEXT
 /**
- * @brief Paints pending changes and reads the center of the actual SDL window surface.
+ * @brief Paints pending changes and retrieves the actual SDL window surface.
+ * @param window Borrowed visible and laid out window; not NULL.
+ * @return Borrowed SDL surface, or NULL if the window or surface is unavailable.
+ */
+static SDL_Surface *sprite_surface(tkui_window *window)
+{
+    SDL_Window *native = (SDL_Window *)tkui_native_handle(window);
+    CHECK(tkui_sdl_canvas_render(window->canvas,
+                                 window->state.app->state.effective_theme.background,
+                                 tkui_sdl_app_text_draw,
+                                 window) == TKUI_SDL_OK);
+    return native ? SDL_GetWindowSurface(native) : NULL;
+}
+
+/**
+ * @brief Reads an RGB color from the presented SDL framebuffer.
+ * @param surface Borrowed SDL window surface, or NULL if unavailable.
+ * @param x Physical horizontal pixel coordinate.
+ * @param y Physical vertical pixel coordinate.
+ * @return The presented color as 0xRRGGBB, or UINT32_MAX on error.
+ */
+static tkui_color sprite_surface_pixel(SDL_Surface *surface, int x, int y)
+{
+    Uint8 red, green, blue;
+    if (!surface || !SDL_ReadSurfacePixel(surface, x, y, &red, &green, &blue, NULL))
+    {
+        return UINT32_MAX;
+    }
+    return ((uint32_t)red << 16) | ((uint32_t)green << 8) | blue;
+}
+
+/**
+ * @brief Reads the center pixel after presenting pending changes.
  * @param window Borrowed visible and laid out window; not NULL.
  * @return The presented center pixel as 0xRRGGBB, or UINT32_MAX on error.
  */
 static tkui_color sprite_pixel(tkui_window *window)
 {
-    SDL_Window *native = (SDL_Window *)tkui_native_handle(window);
+    SDL_Surface *surface = sprite_surface(window);
+    return surface ? sprite_surface_pixel(surface, surface->w / 2, surface->h / 2) : UINT32_MAX;
+}
+
+/**
+ * @brief Checks primary caption contrast on a bright sprite through a one-pixel repaint.
+ * @param window Borrowed visible fixture window; not NULL.
+ * @param atlas Borrowed RGBA PNG whose second pixel is opaque cyan; not NULL.
+ * @param size Encoded atlas size in bytes.
+ * @return No return value. The fixture owns the created button and its installed theme.
+ */
+static void sprite_button_caption(tkui_window *window, const unsigned char *atlas, size_t size)
+{
+    const tkui_sprite_region region = {
+        TKUI_BUTTON, TKUI_SPRITE_BODY, TKUI_SPRITE_NORMAL, { 1, 0, 1, 1 }, 0, 0, 0, 0
+    };
+    const tkui_sprite_theme sprites = { atlas, size, &region, 1, 96 };
+    const tkui_color fill = 0x20b0f0u;
+    tkui_app *app = window->state.app;
+    tkui_widget *button = tkui_button(tkui_window_root(window), L"Contrast");
+    tkui_layout layout = tkui_layout_default();
     SDL_Surface *surface;
-    Uint8 red, green, blue;
-    CHECK(tkui_sdl_canvas_render(window->canvas,
-                                 window->state.app->state.effective_theme.background,
-                                 tkui_sdl_app_text_draw,
-                                 window) == TKUI_SDL_OK);
-    surface = native ? SDL_GetWindowSurface(native) : NULL;
-    if (!surface ||
-        !SDL_ReadSurfacePixel(surface, surface->w / 2, surface->h / 2, &red, &green, &blue, NULL))
+    tkui_core_rect bounds;
+    int inset_x, inset_y;
+
+    CHECK(button);
+    if (!button)
     {
-        return UINT32_MAX;
+        return;
     }
-    return ((uint32_t)red << 16) | ((uint32_t)green << 8) | blue;
+    layout.width = 120;
+    layout.height = 40;
+    CHECK(tkui_set_layout(button, &layout) == TKUI_OK);
+    CHECK(tkui_button_set_variant(button, TKUI_BUTTON_PRIMARY) == TKUI_OK);
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_OK);
+    CHECK(tkui_sdl_app_text_layout(window) == TKUI_OK);
+    surface = sprite_surface(window);
+    bounds = button->state.layout_bounds;
+    CHECK(sprite_surface_pixel(surface, bounds.left + 1, bounds.top + 1) == fill);
+
+    /* A white primary caption could only brighten the green channel inside the frame. */
+    inset_x = (bounds.right - bounds.left) / 4;
+    inset_y = (bounds.bottom - bounds.top) / 4;
+    for (int y = bounds.top + inset_y; y < bounds.bottom - inset_y; ++y)
+    {
+        for (int x = bounds.left + inset_x; x < bounds.right - inset_x; ++x)
+        {
+            tkui_color pixel = sprite_surface_pixel(surface, x, y);
+            if (((pixel >> 8) & 255) < 128)
+            {
+                tkui_core_rect dirty = { x, y, x + 1, y + 1 };
+                CHECK(tkui_sdl_canvas_invalidate(window->canvas, &dirty) == TKUI_SDL_OK);
+                CHECK(sprite_surface_pixel(sprite_surface(window), x, y) == pixel);
+                return;
+            }
+        }
+    }
+    CHECK(0);
 }
 
 /**
@@ -296,6 +372,7 @@ static void sprite_themes(tkui_app *app)
     CHECK(sprite_pixel(window) == theme.background);
     CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_OK);
     CHECK(sprite_pixel(window) == composed);
+    sprite_button_caption(window, encoded, sizeof(encoded));
     app->state.high_contrast = high_contrast;
     tkui_window_destroy(window);
 }

@@ -1081,7 +1081,7 @@ static int text_draw_focus(tkui_raster_surface *surface,
 }
 
 /**
- * @brief Draws a button or choice with its sprite or themed surface, focus and caption.
+ * @brief Draws a button or choice with its surface, contrast-aware focus and caption.
  * @param surface Borrowed framebuffer from component/ancestor/dirty clip; not NULL.
  * @param window Borrowed live window under SDK guard; not NULL.
  * @param node A placed Button/Checkbox/Radio/ToggleSwitch with committed resources; not NULL.
@@ -1229,7 +1229,6 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     }
     fill = tkui_core_button_fill(&appearance, hover, press);
     border = tkui_core_button_border(&appearance, fill);
-    text = tkui_core_button_text(&appearance, fill);
     relief = appearance.enabled && appearance.variant != TKUI_BUTTON_SUBTLE
                  ? TKUI_RELIEF_RAISED - 2 * press
                  : TKUI_RELIEF_FLAT;
@@ -1247,7 +1246,6 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     {
         fill = appearance.background;
         border = tkui_core_hyperlink_border(&appearance);
-        text = tkui_core_hyperlink_text(&appearance, hover, press);
     }
     if (!tkui_core_button_parts_layout(
             &node->state.layout_bounds, menu ? tkui_sdl_app_px(window, 32) : 0, &parts))
@@ -1256,19 +1254,22 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     }
     {
         tkui_raster_surface primary = *surface;
+        int sprite_drawn;
         if (split)
         {
             primary.clip.right = tkui_raster_internal_min(primary.clip.right, parts.primary.right);
         }
-        if (primary.clip.right > primary.clip.left &&
-            !tkui_sdl_app_sprite_draw(&primary,
-                                      window,
-                                      node,
-                                      &node->state.layout_bounds,
-                                      TKUI_SPRITE_BODY,
-                                      sprite_state,
-                                      hover,
-                                      press) &&
+        /* Resolve the fill even when only the menu side of a split button is dirty. */
+        sprite_drawn = tkui_sdl_app_sprite_draw_button(&primary,
+                                                       window,
+                                                       node,
+                                                       &node->state.layout_bounds,
+                                                       sprite_state,
+                                                       hover,
+                                                       press,
+                                                       appearance.parent_background,
+                                                       &fill);
+        if (!sprite_drawn && primary.clip.right > primary.clip.left &&
             !tkui_raster_theme_box_gradient(&primary,
                                             &body,
                                             node->state.kind == TKUI_HYPERLINK_BUTTON
@@ -1284,6 +1285,15 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
         {
             return TKUI_SDL_PLATFORM;
         }
+    }
+    if (node->state.kind == TKUI_HYPERLINK_BUTTON)
+    {
+        appearance.background = fill;
+        text = tkui_core_hyperlink_text(&appearance, hover, press);
+    }
+    else
+    {
+        text = tkui_core_button_text(&appearance, fill);
     }
     if (menu)
     {
@@ -1301,16 +1311,16 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
             int menu_press = tkui_motion_sample(&node->button->menu_press_motion, now);
             tkui_color menu_fill = tkui_core_button_fill(&appearance, menu_hover, menu_press);
             tkui_color menu_border = tkui_core_button_border(&appearance, menu_fill);
-            arrow_text = tkui_core_button_text(&appearance, menu_fill);
             /* Both parts of the SplitButton use the same light and full gradient geometry. */
-            if (!tkui_sdl_app_sprite_draw(&arrow,
-                                          window,
-                                          node,
-                                          &node->state.layout_bounds,
-                                          TKUI_SPRITE_BODY,
-                                          sprite_state,
-                                          menu_hover,
-                                          menu_press) &&
+            if (!tkui_sdl_app_sprite_draw_button(&arrow,
+                                                 window,
+                                                 node,
+                                                 &node->state.layout_bounds,
+                                                 sprite_state,
+                                                 menu_hover,
+                                                 menu_press,
+                                                 appearance.parent_background,
+                                                 &menu_fill) &&
                 !tkui_raster_theme_box_gradient(
                     &arrow,
                     &body,
@@ -1327,6 +1337,7 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
             {
                 return TKUI_SDL_PLATFORM;
             }
+            arrow_text = tkui_core_button_text(&appearance, menu_fill);
             /* The divider remains inside the button and does not cross the smoothed outer corners. */
             {
                 tkui_core_rect separator = parts.menu;

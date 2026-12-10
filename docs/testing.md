@@ -81,8 +81,9 @@ For example, 12 selects Buttons. To capture a saved theme, run the C demo with
 user settings for repeatability. [Gallery](components.md)
 
 To capture the **Sprite theme** tab, run either gallery with `TACTIK_DEMO_SMOKE=sprites`
-and set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path. This selects the tab and applies
-the embedded atlas. [Sprite theming guide](integration.md#sprite-themes)
+and set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path. Use `sprites_classic` or
+`sprites_classic_dark` as the smoke mode to capture the Classic skin in light or dark mode.
+[Sprite theming guide](integration.md#sprite-themes)
 
 ## Interpreting results
 

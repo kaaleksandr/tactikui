@@ -27,6 +27,7 @@ struct workspace
     tactik::button hover_sample, pressed_sample;
     tactik::widget overview;
     bool custom_theme = false;
+    bool classic_sprite_skin = false;
     tactik::label theme_name, status_line, percent, edit_status, range_status;
     tactik::edit_line callsign, edit;
     tactik::checkbox editable, veto;
@@ -235,17 +236,27 @@ struct workspace
                 check(palette[i].style(style));
             }
         }
+        const tactik::style segment{};
+        tactik::style selected_segment{};
+        if (classic_sprite_skin)
+        {
+            // A plain button sprite has no selected state. Use the palette accent for selection.
+            selected_segment.override_mask = TKUI_STYLE_BACKGROUND;
+            selected_segment.background = theme.accent;
+        }
         for (size_t i = 0; i < presets.size(); ++i)
         {
-            check(presets[i].variant(!custom_theme && i == static_cast<size_t>(preset)
-                                         ? TKUI_BUTTON_PRIMARY
-                                         : TKUI_BUTTON_SECONDARY));
+            const bool selected = !custom_theme && i == static_cast<size_t>(preset);
+            check(presets[i]
+                      .variant(selected ? TKUI_BUTTON_PRIMARY : TKUI_BUTTON_SECONDARY)
+                      .style(selected ? selected_segment : segment));
         }
         for (size_t i = 0; i < modes.size(); ++i)
         {
-            check(modes[i].variant(!custom_theme && i == static_cast<size_t>(mode)
-                                       ? TKUI_BUTTON_PRIMARY
-                                       : TKUI_BUTTON_SECONDARY));
+            const bool selected = !custom_theme && i == static_cast<size_t>(mode);
+            check(modes[i]
+                      .variant(selected ? TKUI_BUTTON_PRIMARY : TKUI_BUTTON_SECONDARY)
+                      .style(selected ? selected_segment : segment));
         }
         const wchar_t *appearance = dark ? L"Dark" : L"Light";
         if (custom_theme)

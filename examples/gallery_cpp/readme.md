@@ -2,8 +2,9 @@
 
 Open the tree, add a child node and rename it. Open the inspector or switch themes. The source shows how to build pages with typed C++ objects and store application state.
 
-On the **Sprite theme** tab, enable **Use sprite theme** to apply the atlas, then try the
-buttons and move the progress slider. [Sprite theming guide](../../docs/integration.md#sprite-themes)
+On the **Sprite theme** tab, choose **Classic sprites** or **Sample sprites** from
+**Component skin**, then try the buttons and move the progress slider.
+[Sprite theming guide](../../docs/integration.md#sprite-themes)
 
 ![Demo of C++14 Gallery](demo.gif)
 

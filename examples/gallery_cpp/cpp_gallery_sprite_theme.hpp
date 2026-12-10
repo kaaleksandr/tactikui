@@ -7,33 +7,63 @@
 
 namespace gallery
 {
+/** @brief Component skins available in the sprite gallery. */
+enum class sprite_skin
+{
+    default_theme,
+    sample,
+    classic
+};
+
 /** @brief Keeps borrowed handles to the controls that demonstrate the sprite theme. */
 struct sprite_theme_page
 {
-    tactik::toggle_switch toggle;
+    tactik::combo_box selector;
+    tactik::picture_box atlas;
     std::array<tactik::widget, 3> buttons;
+    sprite_skin skin = sprite_skin::default_theme;
+    bool dark = false;
 
     /**
-     * @brief Applies the embedded atlas or restores the current code theme's component surfaces.
+     * @brief Applies the selected skin in the current light or dark appearance.
      * @param ui Borrowed gallery workspace, which records any errors.
-     * @param enabled Whether to apply the atlas.
+     * @param next_skin Component skin to apply.
      * @return No return value.
      */
-    void apply(workspace &ui, bool enabled) noexcept
+    void apply(workspace &ui, sprite_skin next_skin) noexcept
     {
-        const auto theme = demo_sprite_theme();
-        const auto status = ui.app.sprite_theme(enabled ? &theme : nullptr);
+        const auto palette = ui.app.theme();
+        const bool classic = next_skin == sprite_skin::classic;
+        const bool next_dark = classic && tactik::color_contrast(palette.background, 0xFFFFFF) >
+                                              tactik::color_contrast(palette.background, 0);
+        if (next_skin == skin && next_dark == dark)
+        {
+            return;
+        }
+        const auto theme = classic ? demo_classic_sprite_theme(next_dark) : demo_sprite_theme();
+        const auto status =
+            ui.app.sprite_theme(next_skin == sprite_skin::default_theme ? nullptr : &theme);
         ui.check(status);
         if (status != TKUI_OK)
         {
-            ui.check(toggle.checked(!enabled));
+            ui.check(selector.current_index(static_cast<int>(skin)));
             return;
         }
-
-        ui.check(toggle.checked(enabled));
-        ui.check(buttons[0].style(demo_sprite_caption_style(enabled, 2)));
-        ui.check(buttons[1].style(demo_sprite_caption_style(enabled, 6)));
-        ui.check(buttons[2].style(demo_sprite_caption_style(enabled, 6)));
+        if (classic != (skin == sprite_skin::classic) || next_dark != dark)
+        {
+            ui.check(atlas.load_memory(theme.atlas, theme.atlas_size));
+        }
+        skin = next_skin;
+        dark = next_dark;
+        const bool sample = skin == sprite_skin::sample;
+        ui.check(buttons[0].style(demo_sprite_caption_style(sample, 2)));
+        ui.check(buttons[1].style(demo_sprite_caption_style(sample, 6)));
+        ui.check(buttons[2].style(demo_sprite_caption_style(sample, 6)));
+        if (ui.classic_sprite_skin != classic)
+        {
+            ui.classic_sprite_skin = classic;
+            ui.refresh_theme();
+        }
     }
 
     /**
@@ -44,32 +74,45 @@ struct sprite_theme_page
      */
     void build(tactik::widget page, workspace &ui) noexcept
     {
-        toggle = page.toggle_switch(L"Use sprite theme").fill_width().height(58);
-        ui.check(toggle);
-        ui.listen(toggle,
+        auto row = page.row_layout().fill_width().height(36).gap(8);
+        ui.check(row);
+        ui.check(row.label(L"Component skin").width(116).fill_height());
+        selector = row.combo_box()
+                       .fill_width()
+                       .fill_height()
+                       .add_item(L"Default")
+                       .add_item(L"Sample sprites")
+                       .add_item(L"Classic sprites")
+                       .current_index(static_cast<int>(sprite_skin::default_theme));
+        ui.check(selector);
+        ui.listen(selector,
                   TKUI_CHANGE,
                   /**
-                   * @brief Applies the atlas when the user changes the theme switch.
-                   * @param event Borrowed event from the sprite theme switch.
+                   * @brief Applies the skin when the user changes the selection.
+                   * @param event Borrowed event from the skin selector.
                    * @return No return value.
                    */
                   [this, &ui](tactik::event &event) noexcept
                   {
-                      apply(ui, event.value() != 0);
+                      (void)event;
+                      const int index = selector.current_index();
+                      if (index >= static_cast<int>(sprite_skin::default_theme) &&
+                          index <= static_cast<int>(sprite_skin::classic))
+                      {
+                          apply(ui, static_cast<sprite_skin>(index));
+                      }
                   });
 
         ui.heading(page, L"Sprite atlas", 22);
-        ui.check(page.picture_box()
-                     .fill_width()
-                     .height(96)
-                     .size_mode(TKUI_PICTURE_ZOOM)
-                     .load_memory(demo_sprite_atlas_bytes, demo_sprite_atlas_size));
-        ui.check(page.label(L"Normal / Hover / Pressed / Checked / Disabled / Track / Fill")
-                     .fill_width()
-                     .height(26));
+        atlas = page.picture_box()
+                    .fill_width()
+                    .height(96)
+                    .size_mode(TKUI_PICTURE_ZOOM)
+                    .load_memory(demo_sprite_atlas_bytes, demo_sprite_atlas_size);
+        ui.check(atlas);
 
         ui.heading(page, L"Components", 22);
-        auto row = page.row_layout().fill_width().height(42).gap(8);
+        row = page.row_layout().fill_width().height(42).gap(8);
         ui.check(row);
         buttons[0] = row.repeat_button(L"Preview typography")
                          .width(176)
@@ -85,6 +128,23 @@ struct sprite_theme_page
         {
             ui.check(button);
         }
+
+        row = page.row_layout().fill_width().height(58).gap(8);
+        ui.check(row);
+        ui.check(row.checkbox(L"Checked option").fill_width().fill_height().checked());
+        ui.check(row.radio_button(L"Selected option").fill_width().fill_height().checked());
+        ui.check(row.toggle_switch(L"Toggle switch").fill_width().fill_height().checked());
+
+        row = page.row_layout().fill_width().height(34).gap(8);
+        ui.check(row);
+        ui.check(row.edit_line(L"Editable text").fill_width().height(34));
+        ui.check(row.combo_box()
+                     .fill_width()
+                     .height(34)
+                     .add_item(L"Standard")
+                     .add_item(L"Compact")
+                     .current_index(0));
+        ui.check(row.number_box(42).width(96).height(34));
 
         ui.heading(page, L"Progress", 20);
         const auto slider = page.slider(62).fill_width().height(28);

@@ -130,6 +130,14 @@ typedef enum demo_role
     DEMO_ACCENT_SWATCH
 } demo_role;
 
+/** @brief Component skins available in the sprite gallery. */
+typedef enum demo_sprite_skin
+{
+    DEMO_SPRITE_DEFAULT,
+    DEMO_SPRITE_SAMPLE,
+    DEMO_SPRITE_CLASSIC
+} demo_sprite_skin;
+
 /** @brief The element whose colors are updated when the theme is changed. */
 typedef struct demo_appearance
 {
@@ -147,7 +155,9 @@ typedef struct demo_view
     tkui_widget *pages[DEMO_PAGE_COUNT], *page_items[DEMO_PAGE_COUNT];
     tkui_widget *theme_name, *input, *slider, *progress, *percent;
     tkui_widget *progress_spinner;
-    tkui_widget *sprite_toggle, *sprite_buttons[3];
+    tkui_widget *sprite_selector, *sprite_atlas, *sprite_buttons[3];
+    demo_sprite_skin sprite_skin;
+    int sprite_dark;
     tkui_widget *editable, *apply, *reset, *status_label;
     tkui_widget *unit_type;
     tkui_widget *units, *list_options[8], *list_actions[21];

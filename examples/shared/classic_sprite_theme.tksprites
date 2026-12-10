@@ -1,0 +1,109 @@
+TactikUI Sprites 1
+dpi 96
+
+# Classic sprite theme. Both PNG variants share these regions.
+# Kind, part, state, x y width height, left top right bottom
+
+button              body      normal                   1  1 16 16 3 3 3 3
+button              body      hover                   19  1 16 16 3 3 3 3
+button              body      pressed                 37  1 16 16 3 3 3 3
+button              body      disabled                55  1 16 16 3 3 3 3
+
+repeat_button       body      normal                   1  1 16 16 3 3 3 3
+repeat_button       body      hover                   19  1 16 16 3 3 3 3
+repeat_button       body      pressed                 37  1 16 16 3 3 3 3
+repeat_button       body      disabled                55  1 16 16 3 3 3 3
+
+drop_down_button    body      normal                   1  1 16 16 3 3 3 3
+drop_down_button    body      hover                   19  1 16 16 3 3 3 3
+drop_down_button    body      pressed                 37  1 16 16 3 3 3 3
+drop_down_button    body      disabled                55  1 16 16 3 3 3 3
+
+split_button        body      normal                   1  1 16 16 3 3 3 3
+split_button        body      hover                   19  1 16 16 3 3 3 3
+split_button        body      pressed                 37  1 16 16 3 3 3 3
+split_button        body      disabled                55  1 16 16 3 3 3 3
+
+toggle_button       body      normal                   1  1 16 16 3 3 3 3
+toggle_button       body      hover                   19  1 16 16 3 3 3 3
+toggle_button       body      pressed                 37  1 16 16 3 3 3 3
+toggle_button       body      disabled                55  1 16 16 3 3 3 3
+toggle_button       body      checked                 73  1 16 16 3 3 3 3
+toggle_button       body      checked+hover           91  1 16 16 3 3 3 3
+toggle_button       body      checked+pressed        109  1 16 16 3 3 3 3
+toggle_button       body      checked+disabled       127  1 16 16 3 3 3 3
+
+toggle_split_button body      normal                   1  1 16 16 3 3 3 3
+toggle_split_button body      hover                   19  1 16 16 3 3 3 3
+toggle_split_button body      pressed                 37  1 16 16 3 3 3 3
+toggle_split_button body      disabled                55  1 16 16 3 3 3 3
+toggle_split_button body      checked                 73  1 16 16 3 3 3 3
+toggle_split_button body      checked+hover           91  1 16 16 3 3 3 3
+toggle_split_button body      checked+pressed        109  1 16 16 3 3 3 3
+toggle_split_button body      checked+disabled       127  1 16 16 3 3 3 3
+
+edit_line           body      normal                   1 19 16 16 3 3 3 3
+edit_line           body      disabled                19 19 16 16 3 3 3 3
+
+combo_box           body      normal                   1 19 16 16 3 3 3 3
+combo_box           body      disabled                19 19 16 16 3 3 3 3
+
+number_box          body      normal                   1 19 16 16 3 3 3 3
+number_box          body      disabled                19 19 16 16 3 3 3 3
+
+checkbox            indicator normal                   1 37 16 16 0 0 0 0
+checkbox            indicator hover                   19 37 16 16 0 0 0 0
+checkbox            indicator pressed                 37 37 16 16 0 0 0 0
+checkbox            indicator disabled                55 37 16 16 0 0 0 0
+checkbox            indicator checked                 73 37 16 16 0 0 0 0
+checkbox            indicator checked+hover           91 37 16 16 0 0 0 0
+checkbox            indicator checked+pressed        109 37 16 16 0 0 0 0
+checkbox            indicator checked+disabled       127 37 16 16 0 0 0 0
+checkbox            indicator indeterminate            1 55 16 16 0 0 0 0
+checkbox            indicator indeterminate+hover     19 55 16 16 0 0 0 0
+checkbox            indicator indeterminate+pressed   37 55 16 16 0 0 0 0
+checkbox            indicator indeterminate+disabled  55 55 16 16 0 0 0 0
+
+radio_button        indicator normal                  73 55 16 16 0 0 0 0
+radio_button        indicator hover                   91 55 16 16 0 0 0 0
+radio_button        indicator pressed                109 55 16 16 0 0 0 0
+radio_button        indicator disabled               127 55 16 16 0 0 0 0
+radio_button        indicator checked                  1 73 16 16 0 0 0 0
+radio_button        indicator checked+hover           19 73 16 16 0 0 0 0
+radio_button        indicator checked+pressed         37 73 16 16 0 0 0 0
+radio_button        indicator checked+disabled        55 73 16 16 0 0 0 0
+
+slider              track     normal                  37 19 16 16 2 2 2 2
+slider              track     disabled                55 19 16 16 2 2 2 2
+
+slider              fill      normal                 109 19 16 16 1 1 1 2
+slider              fill      disabled               127 19 16 16 1 1 1 2
+
+slider              thumb     normal                  73 73 16 16 3 3 3 3
+slider              thumb     hover                   91 73 16 16 3 3 3 3
+slider              thumb     pressed                109 73 16 16 3 3 3 3
+slider              thumb     disabled               127 73 16 16 3 3 3 3
+
+toggle_switch       track     normal                  37 19 16 16 3 3 3 3
+toggle_switch       track     disabled                55 19 16 16 3 3 3 3
+toggle_switch       track     checked                 73 19 16 16 3 3 3 3
+toggle_switch       track     checked+disabled        91 19 16 16 3 3 3 3
+
+toggle_switch       thumb     normal                  73 73 16 16 3 3 3 3
+toggle_switch       thumb     hover                   91 73 16 16 3 3 3 3
+toggle_switch       thumb     pressed                109 73 16 16 3 3 3 3
+toggle_switch       thumb     disabled               127 73 16 16 3 3 3 3
+toggle_switch       thumb     checked                 73 73 16 16 3 3 3 3
+toggle_switch       thumb     checked+hover           91 73 16 16 3 3 3 3
+toggle_switch       thumb     checked+pressed        109 73 16 16 3 3 3 3
+toggle_switch       thumb     checked+disabled       127 73 16 16 3 3 3 3
+
+progress_bar        track     normal                  37 19 16 16 3 3 3 3
+progress_bar        track     disabled                55 19 16 16 3 3 3 3
+progress_bar        track     indeterminate           37 19 16 16 3 3 3 3
+progress_bar        track     indeterminate+disabled  55 19 16 16 3 3 3 3
+
+progress_bar        fill      normal                 109 19 16 16 1 1 1 2
+progress_bar        fill      disabled               127 19 16 16 1 1 1 2
+progress_bar        fill      indeterminate          109 19 16 16 1 1 1 2
+progress_bar        fill      indeterminate+disabled 127 19 16 16 1 1 1 2

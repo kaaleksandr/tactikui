@@ -185,6 +185,10 @@ struct demo
                 if (event.type() == TKUI_THEME_CHANGE)
                 {
                     ui.refresh_theme();
+                    if (sprites.skin == sprite_skin::classic)
+                    {
+                        sprites.apply(ui, sprite_skin::classic);
+                    }
                 }
                 else if (event.type() == TKUI_CLOSE)
                 {
@@ -253,10 +257,24 @@ struct demo
         {
             ui.check(ui.tabs.current_index(charts_index));
         }
-        else if (std::strcmp(smoke.mode, "sprites") == 0)
+        else if (std::strcmp(smoke.mode, "sprites") == 0 ||
+                 std::strcmp(smoke.mode, "sprites_classic") == 0 ||
+                 std::strcmp(smoke.mode, "sprites_classic_dark") == 0)
         {
+            const bool classic = std::strcmp(smoke.mode, "sprites") != 0;
+            const bool dark = std::strcmp(smoke.mode, "sprites_classic_dark") == 0;
+            const auto skin = classic ? sprite_skin::classic : sprite_skin::sample;
             ui.check(ui.tabs.current_index(sprite_index));
-            sprites.apply(ui, true);
+            ui.check(sprites.selector.current_index(static_cast<int>(skin)));
+            if (classic)
+            {
+                ui.mode = dark ? tactik::theme_modes::dark : tactik::theme_modes::light;
+                ui.check(ui.app.preset(ui.preset, ui.mode));
+            }
+            if (sprites.skin != skin || sprites.dark != dark)
+            {
+                return false;
+            }
         }
         return ui.result == TKUI_OK;
     }

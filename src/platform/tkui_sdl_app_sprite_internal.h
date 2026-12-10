@@ -60,4 +60,27 @@ int tkui_sdl_app_sprite_draw(tkui_raster_surface *surface,
                              unsigned hover,
                              unsigned press);
 
+/**
+ * @brief Draws a button body sprite and resolves its representative fill for contrast.
+ * @param surface Borrowed framebuffer with dirty and ancestor clips; not NULL.
+ * @param window Borrowed window with active scale and effective theme; not NULL.
+ * @param widget Borrowed button with effective style and validation state; not NULL.
+ * @param bounds Full button bounds in physical pixels; not NULL.
+ * @param state Rest state, possibly checked or disabled.
+ * @param hover The current hover transition amount from 0 to 255.
+ * @param press The current press transition amount from 0 to 255.
+ * @param background Resolved RGB background behind the button sprite.
+ * @param fill Optional RGB output for the composited center, unchanged if no sprite is drawn.
+ * @return 1 if a sprite is active and drawing succeeds, including an empty clip, otherwise 0.
+ */
+int tkui_sdl_app_sprite_draw_button(tkui_raster_surface *surface,
+                                    const tkui_window *window,
+                                    const tkui_widget *widget,
+                                    const tkui_core_rect *bounds,
+                                    unsigned state,
+                                    unsigned hover,
+                                    unsigned press,
+                                    tkui_color background,
+                                    tkui_color *fill);
+
 #endif

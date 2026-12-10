@@ -4,6 +4,7 @@
 
 #include "demo_assets.h"
 #include "tactik/tui.h"
+#include "demo_classic_sprite_regions.h"
 #include <string.h>
 
 /**
@@ -48,6 +49,23 @@ static tkui_sprite_theme demo_sprite_theme(void)
                                 regions,
                                 sizeof(regions) / sizeof(regions[0]),
                                 96 };
+    return theme;
+}
+
+/**
+ * @brief Describes the Classic sprite atlas for the selected appearance.
+ * @param dark Nonzero selects the dark PNG, zero selects the light PNG.
+ * @return Theme whose borrowed PNG and shared region table remain valid for the program lifetime.
+ */
+static tkui_sprite_theme demo_classic_sprite_theme(int dark)
+{
+    tkui_sprite_theme theme = {
+        dark ? demo_classic_sprite_dark_bytes : demo_classic_sprite_light_bytes,
+        dark ? demo_classic_sprite_dark_size : demo_classic_sprite_light_size,
+        demo_classic_sprite_regions,
+        sizeof(demo_classic_sprite_regions) / sizeof(demo_classic_sprite_regions[0]),
+        DEMO_CLASSIC_SPRITE_DPI
+    };
     return theme;
 }
 

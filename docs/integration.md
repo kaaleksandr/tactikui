@@ -84,11 +84,34 @@ widget to code-defined drawing.
 
 The application decodes the atlas and copies the region table before the call returns.
 Check the result and pass `NULL` to clear the sprite atlas at runtime. The **Sprite theme**
-tab in both galleries compares the rendered controls with the seven source regions.
+tab in both galleries shows the atlas alongside the rendered controls. Select
+**Sample sprites** to try the seven-region example.
 [Complete region table](../examples/shared/demo_sprite_theme.h) ·
 [Public API](../include/tactik/tui.h)
 
 ![C++14 gallery rendering the sprite atlas, compact and wide buttons, and a progress bar](media/sprite-theme.png)
+
+#### Classic sprites
+
+Select **Classic sprites** in the gallery's **Component skin** list. The theme uses raised
+button faces, recessed fields, and pixel-drawn checkboxes and radio buttons inspired by
+classic Windows controls. It also skins sliders, switches and progress bars. The
+gallery applies the skin across the application and switches atlases with the light
+and dark appearance. [Dark gallery preview](media/classic-sprites-dark.png)
+
+![C99 gallery displaying the Classic sprite theme on buttons, fields and progress controls](media/classic-sprites.png)
+
+To use the skin in your application, copy either PNG and the shared region map.
+Pair the light atlas with a light code theme or the dark atlas with a dark code theme.
+Load the matching atlas when the application changes appearance.
+[Light atlas](../examples/shared/classic_sprite_light.png) ·
+[Dark atlas](../examples/shared/classic_sprite_dark.png) ·
+[Region map](../examples/shared/classic_sprite_theme.tksprites)
+
+```c
+tkui_status status = tkui_app_load_sprite_theme_file_utf8(
+    app, "classic_sprite_light.png", "classic_sprite_theme.tksprites");
+```
 
 ## Virtual ListView data
 

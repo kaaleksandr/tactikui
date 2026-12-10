@@ -51,6 +51,10 @@ static void refresh_theme(tkui_event_utf8 *event, void *context)
     if (event->type == TKUI_THEME_CHANGE)
     {
         demo_refresh(api->view);
+        if (api->view->sprite_skin == DEMO_SPRITE_CLASSIC)
+        {
+            demo_configure_sprite_theme(api->view, DEMO_SPRITE_CLASSIC);
+        }
     }
     demo_api_event(api, event);
 }
@@ -272,11 +276,31 @@ static int demo(void)
                 SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "TACTIK_DEMO_CAPTURE_PAGE");
             const char *mode =
                 SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "TACTIK_DEMO_SMOKE");
-            if (mode && strcmp(mode, "sprites") == 0)
+            if (mode && (strcmp(mode, "sprites") == 0 || strcmp(mode, "sprites_classic") == 0 ||
+                         strcmp(mode, "sprites_classic_dark") == 0))
             {
+                const int classic = strcmp(mode, "sprites") != 0;
+                const int dark = strcmp(mode, "sprites_classic_dark") == 0;
+                const demo_sprite_skin skin = classic ? DEMO_SPRITE_CLASSIC : DEMO_SPRITE_SAMPLE;
                 demo_remember_status(
                     &view, tkui_tab_view_set_current_index(view.pages_parent, DEMO_SPRITE_PAGE));
-                demo_configure_sprite_theme(&view, 1);
+                demo_remember_status(&view,
+                                     tkui_combo_box_set_current_index(view.sprite_selector, skin));
+                if (classic)
+                {
+                    view.mode = dark ? TKUI_THEME_MODE_DARK : TKUI_THEME_MODE_LIGHT;
+                    demo_remember_status(&view,
+                                         tkui_app_set_preset(view.app, view.preset, view.mode));
+                }
+                if (view.sprite_skin != skin || view.sprite_dark != dark)
+                {
+                    demo_remember_status(&view, TKUI_ERROR_PLATFORM);
+                }
+                demo_remember_status(
+                    &view,
+                    tkui_set_text_utf8(
+                        view.status_label,
+                        "Choose System, Light or Dark. Tab navigates the controls."));
             }
             else if (page)
             {

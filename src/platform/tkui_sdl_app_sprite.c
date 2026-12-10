@@ -1,5 +1,6 @@
 /** @file tkui_sdl_app_sprite.c @brief Decoded sprite themes for the SDL component renderer. */
 #include "tkui_sdl_app_sprite_internal.h"
+#include "../core/tkui_raster_internal.h"
 #include <tactik/core/tkui_image_decode.h>
 #include <tactik/core/tkui_layout.h>
 #include <tactik/core/tkui_raster_image.h>
@@ -279,7 +280,65 @@ static tkui_raster_slice sprite_slice(const tkui_sdl_sprite_atlas *atlas,
 }
 
 /**
- * @brief Composes configured sprite frames with the current hover and press transitions.
+ * @brief Samples the center of the stretchable patch inside a nine-slice frame.
+ * @param frame Borrowed validated sprite frame; not NULL.
+ * @return Bilinearly sampled premultiplied pixel in 0xAARRGGBB format.
+ */
+static uint32_t sprite_center_sample(const tkui_raster_slice *frame)
+{
+    int64_t x =
+        ((int64_t)frame->source_insets[0] + frame->image.width - frame->source_insets[2] - 1) * 128;
+    int64_t y =
+        ((int64_t)frame->source_insets[1] + frame->image.height - frame->source_insets[3] - 1) *
+        128;
+    return tkui_raster_image_sample(&frame->image, x, y);
+}
+
+/**
+ * @brief Composites the stretchable patch centers using the nine-slice transition weights.
+ * @param normal Borrowed validated rest frame; not NULL.
+ * @param hover Borrowed validated hover frame; NULL means no hover crossfade.
+ * @param pressed Borrowed validated pressed frame; NULL means no press crossfade.
+ * @param hover_amount Hover weight from 0 to 255.
+ * @param press_amount Pressed weight from 0 to 255, applied over the normal/hover mix.
+ * @param background Resolved RGB background behind the sprite.
+ * @return Representative RGB fill, independent of the destination clip or repaint order.
+ */
+static tkui_color sprite_center_color(const tkui_raster_slice *normal,
+                                      const tkui_raster_slice *hover,
+                                      const tkui_raster_slice *pressed,
+                                      unsigned hover_amount,
+                                      unsigned press_amount,
+                                      tkui_color background)
+{
+    uint32_t pixel = sprite_center_sample(normal);
+
+    if (hover || pressed)
+    {
+        const unsigned total = 255 * 255;
+        uint32_t hover_pixel = hover ? sprite_center_sample(hover) : pixel;
+        uint32_t press_pixel = pressed ? sprite_center_sample(pressed) : hover_pixel;
+        unsigned normal_weight = (255 - hover_amount) * (255 - press_amount);
+        unsigned hover_weight = hover_amount * (255 - press_amount);
+        unsigned press_weight = 255 * press_amount;
+        uint32_t mixed = 0;
+        int shift;
+
+        /* Blend premultiplied channels before compositing once, as in the actual frame. */
+        for (shift = 0; shift < 32; shift += 8)
+        {
+            unsigned sum = ((pixel >> shift) & 255) * normal_weight +
+                           ((hover_pixel >> shift) & 255) * hover_weight +
+                           ((press_pixel >> shift) & 255) * press_weight;
+            mixed |= (uint32_t)((sum + total / 2) / total) << shift;
+        }
+        pixel = mixed;
+    }
+    return tkui_raster_image_composite(background, pixel, RASTER_AA_SAMPLE_COUNT, 1, 0);
+}
+
+/**
+ * @brief Composes configured sprite frames and optionally samples the composited center.
  * @param surface Borrowed framebuffer with dirty and ancestor clips; not NULL.
  * @param window Borrowed window with active scale and effective theme; not NULL.
  * @param widget Borrowed widget with effective style and validation state; not NULL.
@@ -288,16 +347,20 @@ static tkui_raster_slice sprite_slice(const tkui_sdl_sprite_atlas *atlas,
  * @param state Rest state, possibly checked, mixed or disabled.
  * @param hover The current hover transition amount from 0 to 255.
  * @param press The current press transition amount from 0 to 255.
+ * @param background Resolved RGB background behind the sprite; used only if fill is provided.
+ * @param fill Optional RGB output, unchanged if no sprite is drawn.
  * @return 1 if drawn, 0 to use the procedural drawing path.
  */
-int tkui_sdl_app_sprite_draw(tkui_raster_surface *surface,
-                             const tkui_window *window,
-                             const tkui_widget *widget,
-                             const tkui_core_rect *bounds,
-                             tkui_sprite_part part,
-                             unsigned state,
-                             unsigned hover,
-                             unsigned press)
+static int sprite_draw(tkui_raster_surface *surface,
+                       const tkui_window *window,
+                       const tkui_widget *widget,
+                       const tkui_core_rect *bounds,
+                       tkui_sprite_part part,
+                       unsigned state,
+                       unsigned hover,
+                       unsigned press,
+                       tkui_color background,
+                       tkui_color *fill)
 {
     const tkui_app *app = window->state.app;
     const tkui_sdl_sprite_atlas *atlas = app->sprite_atlas;
@@ -337,11 +400,69 @@ int tkui_sdl_app_sprite_draw(tkui_raster_surface *surface,
     {
         press_slice = sprite_slice(atlas, press_region, scale);
     }
-    return tkui_raster_slices_draw(surface,
-                                   bounds,
-                                   &idle_slice,
-                                   hover_region ? &hover_slice : NULL,
-                                   press_region ? &press_slice : NULL,
-                                   hover,
-                                   press_region ? press : 0);
+    const tkui_raster_slice *hover_frame = hover_region ? &hover_slice : NULL;
+    const tkui_raster_slice *press_frame = press_region ? &press_slice : NULL;
+    press = press_frame ? press : 0;
+    if (!tkui_raster_slices_draw(
+            surface, bounds, &idle_slice, hover_frame, press_frame, hover, press))
+    {
+        return 0;
+    }
+    if (fill)
+    {
+        *fill =
+            sprite_center_color(&idle_slice, hover_frame, press_frame, hover, press, background);
+    }
+    return 1;
+}
+
+/**
+ * @brief Composes configured sprite frames with the current hover and press transitions.
+ * @param surface Borrowed framebuffer with dirty and ancestor clips; not NULL.
+ * @param window Borrowed window with active scale and effective theme; not NULL.
+ * @param widget Borrowed widget with effective style and validation state; not NULL.
+ * @param bounds Full part bounds in physical pixels; not NULL.
+ * @param part The component part to draw.
+ * @param state Rest state, possibly checked, mixed or disabled.
+ * @param hover The current hover transition amount from 0 to 255.
+ * @param press The current press transition amount from 0 to 255.
+ * @return 1 if drawn, 0 to use the procedural drawing path.
+ */
+int tkui_sdl_app_sprite_draw(tkui_raster_surface *surface,
+                             const tkui_window *window,
+                             const tkui_widget *widget,
+                             const tkui_core_rect *bounds,
+                             tkui_sprite_part part,
+                             unsigned state,
+                             unsigned hover,
+                             unsigned press)
+{
+    return sprite_draw(surface, window, widget, bounds, part, state, hover, press, 0, NULL);
+}
+
+/**
+ * @brief Draws a button body sprite and resolves its representative fill for contrast.
+ * @param surface Borrowed framebuffer with dirty and ancestor clips; not NULL.
+ * @param window Borrowed window with active scale and effective theme; not NULL.
+ * @param widget Borrowed button with effective style and validation state; not NULL.
+ * @param bounds Full button bounds in physical pixels; not NULL.
+ * @param state Rest state, possibly checked or disabled.
+ * @param hover The current hover transition amount from 0 to 255.
+ * @param press The current press transition amount from 0 to 255.
+ * @param background Resolved RGB background behind the button sprite.
+ * @param fill Optional RGB output for the composited center, unchanged if no sprite is drawn.
+ * @return 1 if a sprite is active and drawing succeeds, including an empty clip, otherwise 0.
+ */
+int tkui_sdl_app_sprite_draw_button(tkui_raster_surface *surface,
+                                    const tkui_window *window,
+                                    const tkui_widget *widget,
+                                    const tkui_core_rect *bounds,
+                                    unsigned state,
+                                    unsigned hover,
+                                    unsigned press,
+                                    tkui_color background,
+                                    tkui_color *fill)
+{
+    return sprite_draw(
+        surface, window, widget, bounds, TKUI_SPRITE_BODY, state, hover, press, background, fill);
 }

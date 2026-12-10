@@ -25,6 +25,14 @@ extern const size_t demo_animation_size;
 extern const unsigned char demo_sprite_atlas_bytes[];
 /** @brief The sprite atlas PNG size in bytes. */
 extern const size_t demo_sprite_atlas_size;
+/** @brief Encoded PNG bytes of the light Classic sprite atlas for the program lifetime. */
+extern const unsigned char demo_classic_sprite_light_bytes[];
+/** @brief Size of the light Classic PNG in bytes. */
+extern const size_t demo_classic_sprite_light_size;
+/** @brief Encoded PNG bytes of the dark Classic sprite atlas for the program lifetime. */
+extern const unsigned char demo_classic_sprite_dark_bytes[];
+/** @brief Size of the dark Classic PNG in bytes. */
+extern const size_t demo_classic_sprite_dark_size;
 
 #ifdef __cplusplus
 }
