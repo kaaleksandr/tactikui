@@ -453,6 +453,46 @@ static void test_theme_relief(void)
 }
 
 /**
+ * @brief Compares shared relief weights along straight edges with isolated pixel columns.
+ * @return No return value; records differences in the gradient, shadow, or untouched pixels.
+ */
+static void test_theme_relief_spans(void)
+{
+    const tkui_core_rect shape = { 3, 6, 34, 25 };
+    const uint32_t top = 0xdec7a9u, bottom = 0xb9a687u, border = 0x816f55u;
+    const int strengths[] = { TKUI_RELIEF_INSET, TKUI_RELIEF_RAISED };
+    uint32_t full[TEST_WORDS], dirty[TEST_WORDS];
+    tkui_theme theme = { 0 };
+    int dark, x;
+    size_t index;
+
+    theme.surface_effect = TKUI_SURFACE_EFFECT_NEUMORPHIC;
+    for (dark = 0; dark < 2; ++dark)
+    {
+        theme.background = dark ? 0x191713u : 0xebe5d8u;
+        for (index = 0; index < sizeof(strengths) / sizeof(strengths[0]); ++index)
+        {
+            tkui_raster_surface output = prepare(full, dark ? 0 : 0xff000000u);
+            tkui_raster_surface columns = prepare(dirty, output.alpha);
+            require(tkui_raster_theme_box_gradient(
+                        &output, &shape, top, bottom, border, 4, &theme, 2, strengths[index], 4),
+                    "straight relief spans render over a varying background");
+            for (x = 0; x < TEST_WIDTH; ++x)
+            {
+                columns.clip.left = x;
+                columns.clip.right = x + 1;
+                require(
+                    tkui_raster_theme_box_gradient(
+                        &columns, &shape, top, bottom, border, 4, &theme, 2, strengths[index], 4),
+                    "straight relief spans redraw one column at a time");
+            }
+            require(memcmp(full, dirty, sizeof(full)) == 0,
+                    "shared relief weights match isolated columns");
+        }
+    }
+}
+
+/**
  * @brief Runs independent rasterization checks for shapes, gradients and themed relief.
  * @return 0 for success; 1 for coverage, cut-off or atomicity failure mismatch.
  */
@@ -464,6 +504,7 @@ int main(void)
     test_gradient();
     test_gradient_channels();
     test_theme_relief();
+    test_theme_relief_spans();
     if (!failures)
     {
         puts("Portable raster coverage, clipping and bounds checks passed.");

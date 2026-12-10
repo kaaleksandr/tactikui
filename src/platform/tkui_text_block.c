@@ -802,7 +802,7 @@ tkui_text_status tkui_text_block_set_alignment(tkui_text_block *block,
 }
 
 /**
- * @brief Draws visible lines by the common renderer without changing the clip surface.
+ * @brief Finds the first visible line and draws the visible range without changing the clip.
  * @param block Borrowed block; not NULL.
  * @param surface Changeable active framebuffer; not NULL.
  * @param x The left border of the block relative to the surface in physical pixels.
@@ -815,11 +815,20 @@ tkui_text_status tkui_text_block_draw(
 {
     tkui_core_rect clip;
     tkui_raster_surface clipped;
-    size_t index;
+    size_t first = 0, index;
+    int64_t first_row, last_row;
     if (!block || !tkui_raster_internal_surface_clip(surface, &clip))
     {
         return TKUI_TEXT_ARGUMENT;
     }
+    first_row = (int64_t)clip.top - y;
+    last_row = (int64_t)clip.bottom - y;
+    if (clip.left >= clip.right || clip.top >= clip.bottom || first_row >= block->metrics.height ||
+        last_row <= 0)
+    {
+        return TKUI_TEXT_OK;
+    }
+
     clipped = *surface;
     clipped.clip = clip;
     if (block->maximum_width >= 0)
@@ -832,16 +841,38 @@ tkui_text_status tkui_text_block_draw(
         clipped.clip.left = x > clip.left ? x : clip.left;
         clipped.clip.right = right < clip.right ? (int)right : clip.right;
     }
-    for (index = 0; index < block->metrics.line_count; ++index)
+    if (first_row > 0)
+    {
+        size_t end = block->metrics.line_count;
+        /* Each line starts at or after the previous line's bottom, including blank lines. */
+        while (first < end)
+        {
+            size_t middle = first + (end - first) / 2;
+            const tkui_text_block_line *line = &block->lines[middle].info;
+            if (line->top + line->metrics.height <= first_row)
+            {
+                first = middle + 1;
+            }
+            else
+            {
+                end = middle;
+            }
+        }
+    }
+    for (index = first; index < block->metrics.line_count; ++index)
     {
         const block_line *line = &block->lines[index];
-        int64_t top = (int64_t)y + line->info.top;
         int64_t left = (int64_t)x + line->info.left;
-        if (top < clip.bottom && top + line->info.metrics.height > clip.top && top >= INT_MIN &&
-            top <= INT_MAX && left >= INT_MIN && left <= INT_MAX)
+        if (line->info.top >= last_row)
         {
+            break;
+        }
+        if (left >= INT_MIN && left <= INT_MAX)
+        {
+            /* The line top is between y and clip.bottom, so it fits in int. */
+            int top = y + line->info.top;
             tkui_text_status status =
-                tkui_text_draw_surface(line->layout, &clipped, (int)left, (int)top, rgb);
+                tkui_text_draw_surface(line->layout, &clipped, (int)left, top, rgb);
             if (status != TKUI_TEXT_OK)
             {
                 return status;

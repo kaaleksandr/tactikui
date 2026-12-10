@@ -2418,27 +2418,31 @@ tkui_text_status tkui_text_layout_metrics(const tkui_text_layout *layout,
 }
 
 /**
- * @brief Mix the glyph coverage with opaque RGB without changing the order of the channels.
- * @param destination The base numeric value is 0xFFRRGGBB.
- * @param source Text color 0xRRGGBB.
+ * @brief Blends a glyph mask with a framebuffer pixel.
+ * @param destination Existing pixel; only its lower 24 bits are used.
+ * @param source Text color; only its lower 24 bits are used.
  * @param alpha Coverage from 0 to 255.
- * @return Opaque pixel 0xFFRRGGBB with channels rounded to the nearest integer.
+ * @return RGB channels rounded to the nearest integer, with the upper byte clear.
  */
-static uint32_t text_blend(uint32_t destination, uint32_t source, unsigned alpha)
+static inline uint32_t text_blend(uint32_t destination, uint32_t source, unsigned alpha)
 {
-    unsigned inverse = 255 - alpha;
-    unsigned red =
-        (((destination >> 16) & 255u) * inverse + ((source >> 16) & 255u) * alpha + 127) / 255;
-    unsigned green =
-        (((destination >> 8) & 255u) * inverse + ((source >> 8) & 255u) * alpha + 127) / 255;
-    unsigned blue = ((destination & 255u) * inverse + (source & 255u) * alpha + 127) / 255;
-    return 0xff000000u | (red << 16) | (green << 8) | blue;
+    const uint32_t red_blue_mask = 0x00ff00ffu;
+    unsigned inverse = 255u - alpha;
+    uint32_t red_blue =
+        (destination & red_blue_mask) * inverse + (source & red_blue_mask) * alpha + 0x00800080u;
+    uint32_t green = ((destination >> 8) & 255u) * inverse + ((source >> 8) & 255u) * alpha + 128u;
+
+    /* For a channel sum s, ((s + 128) + ((s + 128) >> 8)) >> 8 equals
+     * (s + 127) / 255. Both additions fit in each 16-bit lane. */
+    red_blue += (red_blue >> 8) & red_blue_mask;
+    green += green >> 8;
+    return ((red_blue >> 8) & red_blue_mask) | (green & 0x0000ff00u);
 }
 
 /**
  * @brief Draws independent glyphs and decorations with a common clip and safe coordinates.
  * @param layout Borrowed ready layout; not NULL.
- * @param pixels Changeable framebuffer 0xFFRRGGBB; not NULL, minimum height of strings.
+ * @param pixels Borrowed writable RGB framebuffer; not NULL, with height rows.
  * @param width Positive framebuffer width in pixels.
  * @param height Positive framebuffer height in pixels.
  * @param stride_pixels The string pitch in uint32_t, not less than width.
@@ -2446,7 +2450,7 @@ static uint32_t text_blend(uint32_t destination, uint32_t source, unsigned alpha
  * @param y The position of the upper bounds in physical pixels.
  * @param rgb Masks and decorations color 0xRRGGBB; colored glyphs retain their own colors.
  * @param clip Additional clip framebuffer or NULL; sizes are non-negative.
- * @param destination_alpha Senior result byte: 0 for DIB or 0xFF000000 for SDL.
+ * @param destination_alpha Result alpha byte, positioned in the upper byte of the pixel.
  * @return OK for any valid clip or ARGUMENT for incorrect arguments.
  */
 static tkui_text_status text_draw(const tkui_text_layout *layout,
@@ -2518,8 +2522,7 @@ static tkui_text_status text_draw(const tkui_text_layout *layout,
                 for (column = 0; column < columns; ++column)
                 {
                     destination[column] =
-                        (text_blend(destination[column], rgb, source[column]) & 0x00ffffffu) |
-                        destination_alpha;
+                        text_blend(destination[column], rgb, source[column]) | destination_alpha;
                 }
             }
         }
