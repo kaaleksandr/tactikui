@@ -94,10 +94,11 @@ tab in both galleries shows the atlas alongside the rendered controls. Select
 #### Classic sprites
 
 Select **Classic sprites** in the gallery's **Component skin** list. The theme uses raised
-button faces, recessed fields, and pixel-drawn checkboxes and radio buttons inspired by
-classic Windows controls. It also skins sliders, switches and progress bars. The
-gallery applies the skin across the application and switches atlases with the light
-and dark appearance. [Dark gallery preview](media/classic-sprites-dark.png)
+button faces and recessed fields inspired by classic Windows controls. Its 192-DPI atlases
+give corners, check marks and radio indicators smooth edges. Sliders and progress bars
+retain their track outlines as the fill grows. The gallery applies the skin across the
+application and switches atlases with the light and dark appearance.
+[Dark gallery preview](media/classic-sprites-dark.png)
 
 ![C99 gallery displaying the Classic sprite theme on buttons, fields and progress controls](media/classic-sprites.png)
 
