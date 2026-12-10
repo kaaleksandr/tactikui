@@ -75,7 +75,8 @@ struct tkui_app
     tkui_widget_id data_drag_target_window;
     tkui_data_drag_point data_drag_target_point;
 #ifdef TACTIK_SDL_APP_TEXT
-    tkui_color recent_colors[10]; /**< Confirmed editor colors, most recent first. */
+    struct tkui_sdl_sprite_atlas *sprite_atlas; /**< Owned decoded atlas and region map, or NULL. */
+    tkui_color recent_colors[10];               /**< Confirmed editor colors, most recent first. */
     int recent_color_count;
     /* The common source bytes are limited by cache; each component has its own modifiable FT face. */
     struct tkui_text_font_cache *font_cache;

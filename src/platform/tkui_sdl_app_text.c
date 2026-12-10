@@ -4,6 +4,7 @@
 #include "tkui_sdl_app_tab_internal.h"
 #include "tkui_sdl_app_toolbar_internal.h"
 #include "tkui_sdl_app_text_internal.h"
+#include "tkui_sdl_app_sprite_internal.h"
 #include "tkui_sdl_app_splitter_internal.h"
 #include "tkui_sdl_app_scroll_internal.h"
 #include "tkui_sdl_app_rating_internal.h"
@@ -972,7 +973,7 @@ static tkui_color text_background(const tkui_widget *node, const tkui_app *app)
 }
 
 /**
- * @brief Draws a decorative mark with a common AA figure and a prepared single-line caption.
+ * @brief Draws a decorative mark with a sprite or an AA figure and a prepared caption.
  * @param surface Borrowing framebuffer from component/ancestor/dirty clip, not NULL.
  * @param window Borrowed live window under SDK guard, not NULL.
  * @param node A Badge placed with a committed caption, not NULL; does not give any resources.
@@ -995,7 +996,15 @@ static tkui_sdl_status text_draw_badge(tkui_raster_surface *surface,
     tkui_color border = mask & TKUI_STYLE_BORDER ? node->state.style.border : theme->border;
     int radius = tkui_sdl_app_px(
         window, mask & TKUI_STYLE_RADIUS ? node->state.style.radius : theme->radius);
-    if (!tkui_raster_box(surface, &node->state.layout_bounds, fill, border, radius) ||
+    if ((!tkui_sdl_app_sprite_draw(surface,
+                                   window,
+                                   node,
+                                   &node->state.layout_bounds,
+                                   TKUI_SPRITE_BODY,
+                                   enabled ? TKUI_SPRITE_NORMAL : TKUI_SPRITE_DISABLED,
+                                   0,
+                                   0) &&
+         !tkui_raster_box(surface, &node->state.layout_bounds, fill, border, radius)) ||
         tkui_caption_view_draw(node->button->view, surface, text) != TKUI_OK)
     {
         return TKUI_SDL_PLATFORM;
@@ -1039,7 +1048,7 @@ static int text_draw_focus(tkui_raster_surface *surface,
 }
 
 /**
- * @brief Draws a button or choice with the current palette, focus glow and caption.
+ * @brief Draws a button or choice with its sprite or palette and the usual focus and caption.
  * @param surface Borrowed framebuffer from component/ancestor/dirty clip; not NULL.
  * @param window Borrowed live window under SDK guard; not NULL.
  * @param node A placed Button/Checkbox/Radio/ToggleSwitch with committed resources; not NULL.
@@ -1056,6 +1065,7 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     tkui_button_appearance appearance;
     tkui_button_parts parts;
     tkui_color fill, border, text;
+    unsigned sprite_state;
     if (node->state.kind == TKUI_TOGGLE_SWITCH)
     {
         return tkui_sdl_app_toggle_draw(
@@ -1063,6 +1073,8 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
     }
     int menu = tkui_sdl_app_button_menu_kind(node->state.kind);
     int split = menu && node->state.kind != TKUI_DROP_DOWN_BUTTON;
+    int hover = tkui_motion_sample(&node->state.hover_motion, now);
+    int press = tkui_motion_sample(&node->state.press_motion, now);
     int radius = tkui_sdl_app_px(window,
                                  !app->state.high_contrast &&
                                          (node->state.style.override_mask & TKUI_STYLE_RADIUS)
@@ -1079,6 +1091,11 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
         node->state.checked != TKUI_UNCHECKED;
     appearance.high_contrast = app->state.high_contrast;
     appearance.invalid = node->state.validation.invalid;
+    sprite_state = appearance.enabled ? TKUI_SPRITE_NORMAL : TKUI_SPRITE_DISABLED;
+    if (appearance.selected)
+    {
+        sprite_state |= TKUI_SPRITE_CHECKED;
+    }
     if (tkui_sdl_app_choice_kind(node->state.kind))
     {
         tkui_choice_appearance choice;
@@ -1099,10 +1116,18 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
         {
             return TKUI_SDL_PLATFORM;
         }
-        colors = tkui_core_choice_colors(&choice,
-                                         tkui_motion_sample(&node->state.hover_motion, now),
-                                         tkui_motion_sample(&node->state.press_motion, now));
-        if (size > 0)
+        colors = tkui_core_choice_colors(&choice, hover, press);
+        if (choice.checked == TKUI_CHECKED)
+        {
+            sprite_state |= TKUI_SPRITE_CHECKED;
+        }
+        else if (choice.checked == TKUI_INDETERMINATE)
+        {
+            sprite_state |= TKUI_SPRITE_INDETERMINATE;
+        }
+        if (size > 0 &&
+            !tkui_sdl_app_sprite_draw(
+                surface, window, node, &box, TKUI_SPRITE_INDICATOR, sprite_state, hover, press))
         {
             if (node->state.kind == TKUI_RADIO_BUTTON)
             {
@@ -1145,18 +1170,14 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
         text = colors.text;
         goto draw_focus;
     }
-    fill = tkui_core_button_fill(&appearance,
-                                 tkui_motion_sample(&node->state.hover_motion, now),
-                                 tkui_motion_sample(&node->state.press_motion, now));
+    fill = tkui_core_button_fill(&appearance, hover, press);
     border = tkui_core_button_border(&appearance, fill);
     text = tkui_core_button_text(&appearance, fill);
     if (node->state.kind == TKUI_HYPERLINK_BUTTON)
     {
         fill = appearance.background;
         border = tkui_core_hyperlink_border(&appearance);
-        text = tkui_core_hyperlink_text(&appearance,
-                                        tkui_motion_sample(&node->state.hover_motion, now),
-                                        tkui_motion_sample(&node->state.press_motion, now));
+        text = tkui_core_hyperlink_text(&appearance, hover, press);
     }
     if (!tkui_core_button_parts_layout(
             &node->state.layout_bounds, menu ? tkui_sdl_app_px(window, 32) : 0, &parts))
@@ -1170,16 +1191,22 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
             primary.clip.right = tkui_raster_internal_min(primary.clip.right, parts.primary.right);
         }
         if (primary.clip.right > primary.clip.left &&
-            !tkui_raster_box_gradient(
-                &primary,
-                &node->state.layout_bounds,
-                node->state.kind == TKUI_HYPERLINK_BUTTON
-                    ? fill
-                    : tkui_core_button_top(
-                          &appearance, fill, tkui_motion_sample(&node->state.press_motion, now)),
-                fill,
-                border,
-                radius))
+            !tkui_sdl_app_sprite_draw(&primary,
+                                      window,
+                                      node,
+                                      &node->state.layout_bounds,
+                                      TKUI_SPRITE_BODY,
+                                      sprite_state,
+                                      hover,
+                                      press) &&
+            !tkui_raster_box_gradient(&primary,
+                                      &node->state.layout_bounds,
+                                      node->state.kind == TKUI_HYPERLINK_BUTTON
+                                          ? fill
+                                          : tkui_core_button_top(&appearance, fill, press),
+                                      fill,
+                                      border,
+                                      radius))
         {
             return TKUI_SDL_PLATFORM;
         }
@@ -1196,22 +1223,26 @@ static tkui_sdl_status text_draw_button(tkui_raster_surface *surface,
             arrow.clip.right, tkui_raster_internal_max(arrow.clip.left, parts.menu.left));
         if (split && arrow.clip.right > arrow.clip.left)
         {
-            tkui_color menu_fill =
-                tkui_core_button_fill(&appearance,
-                                      tkui_motion_sample(&node->button->menu_hover_motion, now),
-                                      tkui_motion_sample(&node->button->menu_press_motion, now));
+            int menu_hover = tkui_motion_sample(&node->button->menu_hover_motion, now);
+            int menu_press = tkui_motion_sample(&node->button->menu_press_motion, now);
+            tkui_color menu_fill = tkui_core_button_fill(&appearance, menu_hover, menu_press);
             tkui_color menu_border = tkui_core_button_border(&appearance, menu_fill);
             arrow_text = tkui_core_button_text(&appearance, menu_fill);
             /* Both parts of the SplitButton use the same light and full gradient geometry. */
-            if (!tkui_raster_box_gradient(
-                    &arrow,
-                    &node->state.layout_bounds,
-                    tkui_core_button_top(&appearance,
-                                         menu_fill,
-                                         tkui_motion_sample(&node->button->menu_press_motion, now)),
-                    menu_fill,
-                    menu_border,
-                    radius))
+            if (!tkui_sdl_app_sprite_draw(&arrow,
+                                          window,
+                                          node,
+                                          &node->state.layout_bounds,
+                                          TKUI_SPRITE_BODY,
+                                          sprite_state,
+                                          menu_hover,
+                                          menu_press) &&
+                !tkui_raster_box_gradient(&arrow,
+                                          &node->state.layout_bounds,
+                                          tkui_core_button_top(&appearance, menu_fill, menu_press),
+                                          menu_fill,
+                                          menu_border,
+                                          radius))
             {
                 return TKUI_SDL_PLATFORM;
             }
@@ -1286,7 +1317,7 @@ draw_focus:
 }
 
 /**
- * @brief Draws surfaces, focus glows and text while synchronizing live indicators.
+ * @brief Draws sprite and palette surfaces, focus and text while synchronizing live indicators.
  * @param surface Borrowed canvas framebuffer; not NULL, limited to dirty.
  * @param context Borrowed live tkui_window under SDK guard; not NULL.
  * @return SDL_OK or PLATFORM when the invariant of the finished drawing is violated; no user events.
@@ -1560,7 +1591,18 @@ tkui_sdl_status tkui_sdl_app_text_draw(tkui_raster_surface *surface, void *conte
             }
             continue;
         }
-        if (node->edit || (mask & (TKUI_STYLE_BACKGROUND | TKUI_STYLE_BORDER)))
+        int sprite_drawn = app->sprite_atlas &&
+                           tkui_sdl_app_sprite_draw(&clipped,
+                                                    window,
+                                                    node,
+                                                    &node->state.layout_bounds,
+                                                    TKUI_SPRITE_BODY,
+                                                    tkui_core_tree_enabled(&tkui_sdl_app_tree, node)
+                                                        ? TKUI_SPRITE_NORMAL
+                                                        : TKUI_SPRITE_DISABLED,
+                                                    0,
+                                                    0);
+        if (node->edit || (!sprite_drawn && (mask & (TKUI_STYLE_BACKGROUND | TKUI_STYLE_BORDER))))
         {
             tkui_color background =
                 node->edit ? !app->state.high_contrast && (mask & TKUI_STYLE_BACKGROUND)
@@ -1594,7 +1636,8 @@ tkui_sdl_status tkui_sdl_app_text_draw(tkui_raster_surface *surface, void *conte
                 background = number.fill;
                 border = number.border;
             }
-            if (!tkui_raster_box(&clipped, &node->state.layout_bounds, background, border, radius))
+            if (!sprite_drawn &&
+                !tkui_raster_box(&clipped, &node->state.layout_bounds, background, border, radius))
             {
                 return TKUI_SDL_PLATFORM;
             }

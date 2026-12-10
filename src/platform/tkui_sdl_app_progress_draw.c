@@ -1,5 +1,6 @@
 /** @file tkui_sdl_app_progress_draw.c @brief Total CPU rendering and SDL ProgressBar wait cycle. */
 #include "tkui_sdl_app_progress_internal.h"
+#include "tkui_sdl_app_sprite_internal.h"
 #include "../core/tkui_raster_internal.h"
 
 /**
@@ -100,7 +101,51 @@ static tkui_sdl_status progress_draw_text(tkui_raster_surface *surface,
 }
 
 /**
- * @brief Draws the track, a nonempty fill segment and the caption without reshaping.
+ * @brief Draws the caption with contrast against the composited sprite pixels under each span.
+ * @param surface Borrowed framebuffer with the rendered track and a valid dirty clip; not NULL.
+ * @param view Borrowed prepared caption; not NULL.
+ * @param track Borrowed track bounds in physical pixels; not NULL.
+ * @param theme Borrowed palette for the caption colors; not NULL.
+ * @param preferred Preferred RGB caption color before contrast correction.
+ * @return SDL_OK or PLATFORM when the prepared caption cannot be drawn.
+ */
+static tkui_sdl_status progress_draw_sprite_text(tkui_raster_surface *surface,
+                                                 tkui_caption_view *view,
+                                                 const tkui_core_rect *track,
+                                                 const tkui_theme *theme,
+                                                 tkui_color preferred)
+{
+    int left = tkui_raster_internal_max(surface->clip.left, track->left);
+    int right = tkui_raster_internal_min(surface->clip.right, track->right);
+    int top = tkui_raster_internal_max(surface->clip.top, track->top);
+    int bottom = tkui_raster_internal_min(surface->clip.bottom, track->bottom);
+    for (int y = top; y < bottom; ++y)
+    {
+        const uint32_t *pixels = surface->pixels + (size_t)y * surface->stride_pixels;
+        tkui_raster_surface row = *surface;
+        row.clip.top = y;
+        row.clip.bottom = y + 1;
+        for (int x = left; x < right;)
+        {
+            tkui_color color = tkui_core_contrast_color(theme, 0, preferred, pixels[x], 4.5);
+            row.clip.left = x++;
+            while (x < right &&
+                   tkui_core_contrast_color(theme, 0, preferred, pixels[x], 4.5) == color)
+            {
+                ++x;
+            }
+            row.clip.right = x;
+            if (tkui_caption_view_draw(view, &row, color) != TKUI_OK)
+            {
+                return TKUI_SDL_PLATFORM;
+            }
+        }
+    }
+    return TKUI_SDL_OK;
+}
+
+/**
+ * @brief Draws the track and nonempty fill segment with optional sprites, then draws the caption.
  * @param surface Borrowed framebuffer with active clip; not NULL.
  * @param window Borrowed live window; not NULL, resources retained by SDK guard.
  * @param node A placed ProgressBar with a committed caption; not NULL.
@@ -113,15 +158,14 @@ tkui_sdl_status tkui_sdl_app_progress_draw(tkui_raster_surface *surface,
                                            uint32_t now)
 {
     tkui_sdl_app_progress *progress = node->progress;
+    const tkui_theme *theme = &node->state.app->state.effective_theme;
     tkui_progress_layout_input input = { 0 };
     tkui_progress_placement placement;
-    tkui_progress_colors colors =
-        tkui_core_progress_colors(&node->state.app->state.effective_theme,
-                                  &node->state.style,
-                                  node->state.app->state.high_contrast,
-                                  tkui_core_tree_enabled(&tkui_sdl_app_tree, node));
-    int radius;
-    (void)window;
+    int enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
+    tkui_progress_colors colors = tkui_core_progress_colors(
+        theme, &node->state.style, node->state.app->state.high_contrast, enabled);
+    unsigned state;
+    int radius, track_sprite, fill_sprite;
     /* The frame only changes the fill within the already confirmed track geometry. */
     input.bounds = progress->placement.track;
     input.show_text = 1;
@@ -130,19 +174,40 @@ tkui_sdl_status tkui_sdl_app_progress_draw(tkui_raster_surface *surface,
     input.maximum = node->state.maximum;
     input.value = node->state.value;
     input.indeterminate = node->state.progress.mode == TKUI_PROGRESS_INDETERMINATE;
+    state = input.indeterminate ? TKUI_SPRITE_INDETERMINATE : TKUI_SPRITE_NORMAL;
+    if (!enabled)
+    {
+        state |= TKUI_SPRITE_DISABLED;
+    }
     input.phase = tkui_core_progress_phase(
         node->state.progress.phase, node->state.progress.started, node->activity_active, now);
-    if (!tkui_core_progress_layout(&input, &placement) ||
-        !tkui_raster_box(
-            surface, &placement.track, colors.track, colors.border, placement.radius) ||
-        (placement.active.left < placement.active.right &&
-         !tkui_raster_box(surface, &placement.active, colors.fill, colors.fill, placement.radius)))
+    if (!tkui_core_progress_layout(&input, &placement))
+    {
+        return TKUI_SDL_PLATFORM;
+    }
+    track_sprite = tkui_sdl_app_sprite_draw(
+        surface, window, node, &placement.track, TKUI_SPRITE_TRACK, state, 0, 0);
+    if (!track_sprite &&
+        !tkui_raster_box(surface, &placement.track, colors.track, colors.border, placement.radius))
+    {
+        return TKUI_SDL_PLATFORM;
+    }
+    fill_sprite = placement.active.left < placement.active.right &&
+                  tkui_sdl_app_sprite_draw(
+                      surface, window, node, &placement.active, TKUI_SPRITE_FILL, state, 0, 0);
+    if (placement.active.left < placement.active.right && !fill_sprite &&
+        !tkui_raster_box(surface, &placement.active, colors.fill, colors.fill, placement.radius))
     {
         return TKUI_SDL_PLATFORM;
     }
     if (!node->state.progress.show_text)
     {
         return TKUI_SDL_OK;
+    }
+    if ((track_sprite || fill_sprite) && !(node->state.style.override_mask & TKUI_STYLE_TEXT))
+    {
+        return progress_draw_sprite_text(
+            surface, progress->caption->view, &placement.track, theme, colors.on_track);
     }
     radius = tkui_raster_internal_min(placement.radius,
                                       (placement.active.right - placement.active.left) / 2);

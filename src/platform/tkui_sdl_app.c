@@ -18,6 +18,7 @@
 #include "tkui_sdl_loop.h"
 #include "../core/tkui_unicode_internal.h"
 #ifdef TACTIK_SDL_APP_TEXT
+#include "tkui_sdl_app_sprite_internal.h"
 #include "tkui_sdl_app_text_internal.h"
 #include "tkui_sdl_app_edit_internal.h"
 #include "tkui_sdl_label.h"
@@ -6727,6 +6728,78 @@ tkui_status tkui_app_set_theme(tkui_app *app, const tkui_theme *theme)
 }
 
 /**
+ * @brief Replaces the application sprite atlas and schedules repaint of its live windows.
+ * @param app Borrowed application of the current UI thread; not NULL.
+ * @param theme Borrowed configuration and input buffers until return; NULL clears the atlas.
+ * @return TKUI_OK or an error code. The atlas is replaced only after successful preparation.
+ */
+tkui_status tkui_app_set_sprite_theme(tkui_app *app, const tkui_sprite_theme *theme)
+{
+    tkui_status status = tkui_sdl_app_check(app);
+    if (status != TKUI_OK)
+    {
+        return tkui_sdl_app_remember(app, status);
+    }
+#ifdef TACTIK_SDL_APP_TEXT
+    tkui_sdl_sprite_atlas *atlas = NULL;
+    tkui_widget *window;
+    if (!theme && !app->sprite_atlas)
+    {
+        return tkui_sdl_app_remember(app, TKUI_OK);
+    }
+    if (theme)
+    {
+        status = tkui_sdl_app_sprite_create(theme, &atlas);
+    }
+    for (window = app->state.windows; window && status == TKUI_OK;
+         window = window->state.next_window)
+    {
+        if (!window->state.dead)
+        {
+            status = app_sdl_status(tkui_sdl_canvas_invalidate(window->canvas, NULL));
+        }
+    }
+    if (status == TKUI_OK)
+    {
+        tkui_sdl_app_sprite_destroy(app->sprite_atlas);
+        app->sprite_atlas = atlas;
+    }
+    else
+    {
+        tkui_sdl_app_sprite_destroy(atlas);
+    }
+#else
+    status = theme ? TKUI_ERROR_UNSUPPORTED : TKUI_OK;
+#endif
+    return tkui_sdl_app_remember(app, status);
+}
+
+/**
+ * @brief Loads a sprite atlas and its region map for the component renderer.
+ * @param app Borrowed application of the current UI thread; not NULL.
+ * @param atlas_path Borrowed non-empty UTF-8 path to the encoded image.
+ * @param map_path Borrowed non-empty UTF-8 path to the text map.
+ * @return TKUI_OK or an error code. Failure leaves the previous atlas installed.
+ */
+tkui_status tkui_app_load_sprite_theme_file_utf8(tkui_app *app,
+                                                 const char *atlas_path,
+                                                 const char *map_path)
+{
+    tkui_status status = tkui_sdl_app_check(app);
+    if (status == TKUI_OK)
+    {
+#ifdef TACTIK_SDL_APP_TEXT
+        status = tkui_sdl_app_sprite_load(app, atlas_path, map_path);
+#else
+        (void)atlas_path;
+        (void)map_path;
+        status = TKUI_ERROR_UNSUPPORTED;
+#endif
+    }
+    return tkui_sdl_app_remember(app, status);
+}
+
+/**
  * @brief Assigns preset and mode, maintaining system high contrast.
  * @param app The UI thread application that can be modified; not NULL.
  * @param preset The valid built-in palette.
@@ -9302,6 +9375,7 @@ void tkui_app_destroy(tkui_app *app)
 #ifdef TACTIK_SDL_APP_TEXT
     /* All window fonts are destroyed; release the last links to snapshots files. */
     tkui_text_font_cache_destroy(app->font_cache);
+    tkui_sdl_app_sprite_destroy(app->sprite_atlas);
 #endif
     tkui_free(app);
 }

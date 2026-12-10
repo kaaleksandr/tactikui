@@ -1,4 +1,4 @@
-/** @file demo_assets.h @brief Embedded BMP and GIF samples shared by the galleries and examples. */
+/** @file demo_assets.h @brief Encoded image samples shared by the galleries and examples. */
 #ifndef TACTIK_DEMO_ASSETS_H
 #define TACTIK_DEMO_ASSETS_H
 #include <stddef.h>
@@ -21,6 +21,10 @@ extern const size_t demo_picture_size;
 extern const unsigned char demo_animation_bytes[];
 /** @brief The size of the GIF in bytes; does not include additional closing bytes. */
 extern const size_t demo_animation_size;
+/** @brief Source sprite_theme_atlas.png; fixed bytes of the program lifetime. */
+extern const unsigned char demo_sprite_atlas_bytes[];
+/** @brief The sprite atlas PNG size in bytes. */
+extern const size_t demo_sprite_atlas_size;
 
 #ifdef __cplusplus
 }

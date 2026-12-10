@@ -509,3 +509,300 @@ int tkui_raster_image_draw(tkui_raster_surface *surface,
     }
     return 1;
 }
+
+/** @brief Boundaries of the three segments on one axis. */
+typedef struct image_slice_axis
+{
+    int source[4];
+    int32_t destination[4];
+} image_slice_axis;
+
+/** @brief Geometry and blend weight of one nine-slice frame. */
+typedef struct image_slice_layer
+{
+    const tkui_raster_slice *frame;
+    image_slice_axis horizontal, vertical;
+    unsigned weight;
+} image_slice_layer;
+
+/** @brief A borrowed atlas patch participating in one destination tile. */
+typedef struct image_slice_patch
+{
+    tkui_raster_image image;
+    tkui_core_rect destination;
+    unsigned weight;
+} image_slice_patch;
+
+/** @brief Maximum simultaneous frame count and total weight before alpha compositing. */
+enum
+{
+    IMAGE_SLICE_LAYERS = 3,
+    IMAGE_SLICE_WEIGHT = 255 * 255
+};
+
+/**
+ * @brief Validates the frame view and both sets of nine-slice insets.
+ * @param frame Borrowed candidate frame, possibly NULL.
+ * @param surface Validated borrowed destination surface, never NULL.
+ * @return 1 for valid geometry, otherwise 0; no pixels are accessed.
+ */
+static int image_slice_valid(const tkui_raster_slice *frame, const tkui_raster_surface *surface)
+{
+    int edge;
+    if (!frame || !image_valid(&frame->image) || frame->image.pixels == surface->pixels)
+    {
+        return 0;
+    }
+    for (edge = 0; edge < 4; ++edge)
+    {
+        int source = frame->source_insets[edge];
+        int destination = frame->destination_insets[edge];
+        if (source < 0 || destination < 0 || (!source && destination))
+        {
+            return 0;
+        }
+    }
+    return frame->source_insets[0] < frame->image.width - frame->source_insets[2] &&
+           frame->source_insets[1] < frame->image.height - frame->source_insets[3];
+}
+
+/**
+ * @brief Places source and destination boundaries along one nine-slice axis.
+ * @param axis Borrowed output for the four boundaries of each geometry, never NULL.
+ * @param first Inclusive first destination coordinate in physical pixels.
+ * @param last Exclusive last destination coordinate in physical pixels, greater than first.
+ * @param before Index of the first matching inset in the frame, 0 for x or 1 for y.
+ * @param source_extent Positive frame size along the axis in source pixels.
+ * @param frame Borrowed validated frame, never NULL.
+ * @return No value. Opposing destination edges contract proportionally at small sizes.
+ */
+static void image_slice_axis_place(image_slice_axis *axis,
+                                   int32_t first,
+                                   int32_t last,
+                                   int before,
+                                   int source_extent,
+                                   const tkui_raster_slice *frame)
+{
+    int after = before + 2;
+    int64_t extent = (int64_t)last - first;
+    int64_t start = frame->destination_insets[before], end = frame->destination_insets[after];
+    int64_t total = start + end;
+    if (total > extent)
+    {
+        start = (extent * start + total / 2) / total;
+        end = extent - start;
+    }
+    axis->source[0] = 0;
+    axis->source[1] = frame->source_insets[before];
+    axis->source[2] = source_extent - frame->source_insets[after];
+    axis->source[3] = source_extent;
+    axis->destination[0] = first;
+    axis->destination[1] = (int32_t)(first + start);
+    axis->destination[2] = (int32_t)(last - end);
+    axis->destination[3] = last;
+}
+
+/**
+ * @brief Selects the atlas view and full geometry of a tile's current patch.
+ * @param layer Borrowed prepared frame geometry, never NULL.
+ * @param tile Borrowed drawable rectangle; right and bottom shrink to the patch boundaries.
+ * @param patch Borrowed patch output, never NULL.
+ * @return No value. The selected patch is nonempty in both source and destination.
+ */
+static void image_slice_patch_place(const image_slice_layer *layer,
+                                    tkui_core_rect *tile,
+                                    image_slice_patch *patch)
+{
+    const image_slice_axis *horizontal = &layer->horizontal, *vertical = &layer->vertical;
+    const tkui_raster_image *image = &layer->frame->image;
+    int x = (tile->left >= horizontal->destination[1]) + (tile->left >= horizontal->destination[2]);
+    int y = (tile->top >= vertical->destination[1]) + (tile->top >= vertical->destination[2]);
+
+    patch->image.pixels =
+        image->pixels + (size_t)vertical->source[y] * image->stride_pixels + horizontal->source[x];
+    patch->image.width = horizontal->source[x + 1] - horizontal->source[x];
+    patch->image.height = vertical->source[y + 1] - vertical->source[y];
+    patch->image.stride_pixels = image->stride_pixels;
+    patch->destination.left = horizontal->destination[x];
+    patch->destination.top = vertical->destination[y];
+    patch->destination.right = horizontal->destination[x + 1];
+    patch->destination.bottom = vertical->destination[y + 1];
+    patch->weight = layer->weight;
+    tile->right = tkui_raster_internal_min(tile->right, patch->destination.right);
+    tile->bottom = tkui_raster_internal_min(tile->bottom, patch->destination.bottom);
+}
+
+/**
+ * @brief Filters and blends the active sprite patches within one common tile.
+ * @param surface Borrowed validated framebuffer, never NULL.
+ * @param tile Borrowed nonempty rectangle already clipped to the framebuffer, never NULL.
+ * @param patches Borrowed active patches, each covering the whole tile, never NULL.
+ * @param count Number of active patches, from two to IMAGE_SLICE_LAYERS.
+ * @return No value. Blends premultiplied sprite pixels before compositing onto the framebuffer.
+ */
+static void image_slice_blend(tkui_raster_surface *surface,
+                              const tkui_core_rect *tile,
+                              const image_slice_patch *patches,
+                              int count)
+{
+    image_axis first_x[IMAGE_SLICE_LAYERS], sample_y[IMAGE_SLICE_LAYERS];
+    int64_t maximum_x[IMAGE_SLICE_LAYERS];
+    int index, x, y;
+    for (index = 0; index < count; ++index)
+    {
+        const tkui_core_rect *bounds = &patches[index].destination;
+        const tkui_raster_image *image = &patches[index].image;
+        first_x[index] = image_axis_start((uint64_t)((int64_t)tile->left - bounds->left),
+                                          (unsigned)image->width,
+                                          (uint64_t)((int64_t)bounds->right - bounds->left));
+        sample_y[index] = image_axis_start((uint64_t)((int64_t)tile->top - bounds->top),
+                                           (unsigned)image->height,
+                                           (uint64_t)((int64_t)bounds->bottom - bounds->top));
+        maximum_x[index] = (int64_t)(image->width - 1) * 256;
+    }
+    for (y = tile->top; y < tile->bottom; ++y)
+    {
+        image_axis sample_x[IMAGE_SLICE_LAYERS];
+        image_scanline lines[IMAGE_SLICE_LAYERS];
+        uint32_t *target = surface->pixels + (size_t)y * surface->stride_pixels;
+        for (index = 0; index < count; ++index)
+        {
+            sample_x[index] = first_x[index];
+            lines[index] =
+                image_prepare_scanline(&patches[index].image, sample_y[index].coordinate);
+            image_axis_advance(&sample_y[index]);
+        }
+        for (x = tile->left; x < tile->right; ++x)
+        {
+            unsigned channels[4] = { 0 };
+            uint32_t pixel = 0;
+            int channel;
+            for (index = 0; index < count; ++index)
+            {
+                uint32_t sample =
+                    image_sample(&lines[index], sample_x[index].coordinate, maximum_x[index]);
+                for (channel = 0; channel < 4; ++channel)
+                {
+                    channels[channel] += (sample & 255) * patches[index].weight;
+                    sample >>= 8;
+                }
+                image_axis_advance(&sample_x[index]);
+            }
+            for (channel = 0; channel < 4; ++channel)
+            {
+                pixel |=
+                    (uint32_t)((channels[channel] + IMAGE_SLICE_WEIGHT / 2) / IMAGE_SLICE_WEIGHT)
+                    << (channel * 8);
+            }
+            target[x] =
+                image_composite(target[x], pixel, RASTER_AA_SAMPLE_COUNT, 1, surface->alpha);
+        }
+    }
+}
+
+/**
+ * @brief Draws nine-slice sprites with alpha-correct crossfades.
+ * @param surface Borrowed framebuffer with clip, disjoint from all source frames.
+ * @param destination Borrowed full rectangle in physical pixels with positive width and height.
+ * @param normal Required borrowed base frame, also used without a hover frame.
+ * @param hover Optional borrowed hover frame, also used without a pressed frame.
+ * @param pressed Optional borrowed pressed frame.
+ * @param hover_amount Hover weight from 0 to 255.
+ * @param press_amount Pressed weight from 0 to 255, applied over the normal/hover mix.
+ * @return 1 on success, including an empty clip, or 0 on invalid arguments without drawing.
+ */
+int tkui_raster_slices_draw(tkui_raster_surface *surface,
+                            const tkui_core_rect *destination,
+                            const tkui_raster_slice *normal,
+                            const tkui_raster_slice *hover,
+                            const tkui_raster_slice *pressed,
+                            unsigned hover_amount,
+                            unsigned press_amount)
+{
+    tkui_core_rect clip, tile;
+    image_slice_layer layers[IMAGE_SLICE_LAYERS];
+    int count = 0, index, x, y;
+    if (!tkui_raster_internal_surface_clip(surface, &clip) || !destination ||
+        destination->right <= destination->left || destination->bottom <= destination->top ||
+        hover_amount > 255 || press_amount > 255 || !image_slice_valid(normal, surface) ||
+        (hover && !image_slice_valid(hover, surface)) ||
+        (pressed && !image_slice_valid(pressed, surface)))
+    {
+        return 0;
+    }
+    clip.left = tkui_raster_internal_max(clip.left, destination->left);
+    clip.top = tkui_raster_internal_max(clip.top, destination->top);
+    clip.right = tkui_raster_internal_min(clip.right, destination->right);
+    clip.bottom = tkui_raster_internal_min(clip.bottom, destination->bottom);
+    if (clip.left >= clip.right || clip.top >= clip.bottom)
+    {
+        return 1;
+    }
+
+    const tkui_raster_slice *frames[IMAGE_SLICE_LAYERS] = {
+        normal, hover ? hover : normal, pressed ? pressed : (hover ? hover : normal)
+    };
+    const unsigned weights[IMAGE_SLICE_LAYERS] = { (255 - hover_amount) * (255 - press_amount),
+                                                   hover_amount * (255 - press_amount),
+                                                   255 * press_amount };
+    for (index = 0; index < IMAGE_SLICE_LAYERS; ++index)
+    {
+        const tkui_raster_slice *frame = frames[index];
+        int existing;
+        if (!weights[index])
+        {
+            continue;
+        }
+        for (existing = 0; existing < count && layers[existing].frame != frame; ++existing)
+        {
+        }
+        if (existing < count)
+        {
+            layers[existing].weight += weights[index];
+            continue;
+        }
+        image_slice_layer *layer = &layers[count++];
+        layer->frame = frame;
+        layer->weight = weights[index];
+        image_slice_axis_place(&layer->horizontal,
+                               destination->left,
+                               destination->right,
+                               0,
+                               frame->image.width,
+                               frame);
+        image_slice_axis_place(
+            &layer->vertical, destination->top, destination->bottom, 1, frame->image.height, frame);
+    }
+
+    /* A tile ends at the next patch boundary of any active frame. Sampling still uses each
+       patch's full destination, so both tile cuts and dirty-rectangle cuts are invisible. */
+    for (y = clip.top; y < clip.bottom; y = tile.bottom)
+    {
+        tile.top = y;
+        tile.bottom = clip.bottom;
+        for (x = clip.left; x < clip.right; x = tile.right)
+        {
+            image_slice_patch patches[IMAGE_SLICE_LAYERS];
+            tile.left = x;
+            tile.right = clip.right;
+            for (index = 0; index < count; ++index)
+            {
+                image_slice_patch_place(&layers[index], &tile, &patches[index]);
+            }
+            if (count == 1)
+            {
+                const image_slice_patch *patch = &patches[0];
+                if (!tkui_raster_image_draw(
+                        surface, &patch->image, &patch->destination, NULL, 0, 1, 0))
+                {
+                    return 0;
+                }
+            }
+            else
+            {
+                image_slice_blend(surface, &tile, patches, count);
+            }
+        }
+    }
+    return 1;
+}

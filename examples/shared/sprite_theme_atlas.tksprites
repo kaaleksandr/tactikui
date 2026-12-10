@@ -1,0 +1,12 @@
+TactikUI Sprites 1
+dpi 96
+
+# Kind, part, state, x y width height, left top right bottom
+repeat_button body normal        0 0 16 16 5 5 5 5
+repeat_button body hover        16 0 16 16 5 5 5 5
+repeat_button body pressed      32 0 16 16 5 5 5 5
+repeat_button body disabled     64 0 16 16 5 5 5 5
+toggle_button body normal        0 0 16 16 5 5 5 5
+toggle_button body checked      48 0 16 16 5 5 5 5
+progress_bar  track normal      80 0 16 16 5 5 5 5
+progress_bar  fill normal       96 0 16 16 5 5 5 5

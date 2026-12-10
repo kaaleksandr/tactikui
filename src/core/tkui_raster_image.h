@@ -25,6 +25,14 @@ typedef struct tkui_raster_image
     size_t stride_pixels;
 } tkui_raster_image;
 
+/** @brief Borrowed sprite frame and its left, top, right and bottom nine-slice insets. */
+typedef struct tkui_raster_slice
+{
+    tkui_raster_image image;   /**< Frame-local view with the atlas row pitch. */
+    int source_insets[4];      /**< Nonnegative insets in source pixels, with a positive center. */
+    int destination_insets[4]; /**< Nonnegative insets in physical destination pixels. */
+} tkui_raster_slice;
+
 /**
  * @brief Calculates the full geometry of the image, preserving the mode and rounding of Windows.
  * @param image Borrowing valid source; not NULL.
@@ -98,6 +106,28 @@ int tkui_raster_image_draw(tkui_raster_surface *surface,
                            int radius,
                            int enabled,
                            int fill);
+
+/**
+ * @brief Draws nine-slice sprites with animated hover and press blending.
+ * @param surface Borrowed framebuffer and dirty clip, disjoint from all source frames.
+ * @param destination Borrowed full rectangle in physical pixels with positive width and height.
+ * @param normal Required borrowed base frame, also used without a hover frame.
+ * @param hover Optional borrowed hover frame, also used without a pressed frame.
+ * @param pressed Optional borrowed pressed frame.
+ * @param hover_amount Hover weight from 0 to 255.
+ * @param press_amount Pressed weight from 0 to 255, applied over the normal/hover mix.
+ * @return 1 on success, including an empty clip, or 0 on invalid arguments without drawing.
+ * @note A zero source inset requires a zero destination inset on the same side. Opposing
+ * destination insets shrink proportionally if they cannot both fit. The interpolated PBGRA
+ * pixel is composited once, preserving transparent corners and dirty-rectangle consistency.
+ */
+int tkui_raster_slices_draw(tkui_raster_surface *surface,
+                            const tkui_core_rect *destination,
+                            const tkui_raster_slice *normal,
+                            const tkui_raster_slice *hover,
+                            const tkui_raster_slice *pressed,
+                            unsigned hover_amount,
+                            unsigned press_amount);
 
 #ifdef __cplusplus
 }

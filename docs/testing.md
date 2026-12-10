@@ -74,7 +74,15 @@ The demo smoke tests capture the application's own presented CPU surface. With `
 python tools/preview-demos.py --build-directory build/sdl-x86 --output-directory build/previews
 ```
 
-To select a page of the C gallery, set `TACTIK_DEMO_CAPTURE_PAGE` to its zero-based index (0–26). For example, 12 selects Buttons. To capture a saved theme, run the C demo with `TACTIK_DEMO_SMOKE=1`, set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path and `TACTIK_DEMO_SETTINGS_PATH` to a settings file saved by the demo. CTest normally disables user settings for repeatability. [Gallery](components.md)
+To select a page of the C gallery, set `TACTIK_DEMO_CAPTURE_PAGE` to its zero-based index.
+For example, 12 selects Buttons. To capture a saved theme, run the C demo with
+`TACTIK_DEMO_SMOKE=1`, set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path and set
+`TACTIK_DEMO_SETTINGS_PATH` to a settings file saved by the demo. CTest normally disables
+user settings for repeatability. [Gallery](components.md)
+
+To capture the **Sprite theme** tab, run either gallery with `TACTIK_DEMO_SMOKE=sprites`
+and set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path. This selects the tab and applies
+the embedded atlas. [Sprite theming guide](integration.md#sprite-themes)
 
 ## Interpreting results
 

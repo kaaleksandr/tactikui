@@ -76,6 +76,8 @@ function(tactik_add_sdl_app target platform)
     endif()
     if(TACTIK_BUILD_SDL_APP_TEXT)
         target_sources(${target} PRIVATE
+            "${TACTIK_SDL_APP_ROOT}/src/platform/tkui_sdl_app_sprite.c"
+            "${TACTIK_SDL_APP_ROOT}/src/platform/tkui_sdl_app_sprite_file.c"
             "${TACTIK_SDL_APP_ROOT}/src/platform/tkui_sdl_code_editor.c"
             "${TACTIK_SDL_APP_ROOT}/src/platform/tkui_sdl_code_input.c"
             "${TACTIK_SDL_APP_ROOT}/src/platform/tkui_sdl_code_api.c"

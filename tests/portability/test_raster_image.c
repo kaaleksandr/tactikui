@@ -268,6 +268,126 @@ static void test_limits(void)
 }
 
 /**
+ * @brief Checks scaled slice edges, atlas isolation and dirty repaint with different frame insets.
+ * @return No value. Records corner, alpha, clipping and atlas sampling failures.
+ */
+static void test_slices_geometry(void)
+{
+    enum
+    {
+        WIDTH = 13,
+        HEIGHT = 11,
+        STRIDE = 15,
+        COUNT = STRIDE * HEIGHT
+    };
+
+    const uint32_t outside = 0xffee44ccu, background = 0xff0000ffu;
+    const uint32_t atlas[] = { outside, outside,     outside,     outside,     outside,
+                               outside, 0xffff0000u, 0xff00ff00u, 0xffaaaaffu, outside,
+                               outside, 0xff112233u, 0xff445566u, 0xff778899u, outside,
+                               outside, 0,           0xff123456u, 0x80800000u, outside,
+                               outside, outside,     outside,     outside,     outside };
+    const tkui_raster_slice normal = { { atlas + 6, 3, 3, 5 }, { 1, 1, 1, 1 }, { 2, 2, 2, 2 } };
+    const tkui_raster_slice hover = { { atlas + 6, 3, 3, 5 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
+    const tkui_raster_slice pressed = { { atlas + 11, 3, 2, 5 }, { 2, 1, 0, 0 }, { 4, 3, 0, 0 } };
+    tkui_core_rect destination = { 1, 1, 12, 10 };
+    uint32_t full[COUNT], tiled[COUNT];
+    tkui_raster_surface surface = { full,       WIDTH, HEIGHT, STRIDE, { 0, 0, WIDTH, HEIGHT },
+                                    0xff000000u };
+    tkui_raster_surface partial = surface;
+    int index, x, y;
+    partial.pixels = tiled;
+
+    for (index = 0; index < COUNT; ++index)
+    {
+        full[index] = background;
+        tiled[index] = background;
+    }
+    CHECK(tkui_raster_slices_draw(&surface, &destination, &normal, NULL, NULL, 0, 0));
+    CHECK(full[1 * STRIDE + 1] == 0xffff0000u);
+    CHECK(full[2 * STRIDE + 2] == 0xffff0000u);
+    CHECK(full[2 * STRIDE + 3] == 0xff00ff00u);
+    CHECK(full[1 * STRIDE + 11] == 0xffaaaaffu);
+    CHECK(full[5 * STRIDE + 5] == 0xff445566u);
+    CHECK(full[9 * STRIDE + 1] == background);
+    CHECK(full[9 * STRIDE + 11] == 0xff80007fu);
+
+    for (index = 0; index < COUNT; ++index)
+    {
+        full[index] = background;
+    }
+    CHECK(tkui_raster_slices_draw(&surface, &destination, &normal, &hover, &pressed, 139, 173));
+    for (y = 0; y < HEIGHT; y += 3)
+    {
+        for (x = 0; x < WIDTH; x += 2)
+        {
+            partial.clip = (tkui_core_rect){ x, y, x + 2, y + 3 };
+            CHECK(tkui_raster_slices_draw(
+                &partial, &destination, &normal, &hover, &pressed, 139, 173));
+        }
+    }
+    CHECK(memcmp(full, tiled, sizeof(full)) == 0);
+    for (y = 0; y < HEIGHT; ++y)
+    {
+        for (x = 0; x < STRIDE; ++x)
+        {
+            CHECK(full[y * STRIDE + x] != outside);
+            if (x < destination.left || x >= destination.right || y < destination.top ||
+                y >= destination.bottom)
+            {
+                CHECK(full[y * STRIDE + x] == background);
+            }
+        }
+    }
+
+    /* A three-pixel target allocates two pixels to the left edge and one to the right. */
+    const tkui_raster_slice asymmetric = { { atlas + 11, 3, 1, 5 },
+                                           { 1, 0, 1, 0 },
+                                           { 4, 0, 2, 0 } };
+    destination = (tkui_core_rect){ 1, 1, 4, 2 };
+    CHECK(tkui_raster_slices_draw(&surface, &destination, &asymmetric, NULL, NULL, 0, 0));
+    CHECK(full[STRIDE + 1] == 0xff112233u);
+    CHECK(full[STRIDE + 2] == 0xff112233u);
+    CHECK(full[STRIDE + 3] == 0xff778899u);
+}
+
+/**
+ * @brief Checks crossfade alpha, optional state fallback and rejection before writes.
+ * @return No value. Records a failure if transparent states leave another layer visible.
+ */
+static void test_slices_blend(void)
+{
+    const uint32_t red = 0x80800000u, green = 0x80008000u, transparent = 0;
+    const tkui_raster_slice normal = { { &red, 1, 1, 1 }, { 0 }, { 0 } };
+    const tkui_raster_slice hover = { { &green, 1, 1, 1 }, { 0 }, { 0 } };
+    const tkui_raster_slice pressed = { { &transparent, 1, 1, 1 }, { 0 }, { 0 } };
+    const tkui_core_rect destination = { INT32_MIN, INT32_MIN, INT32_MAX, INT32_MAX };
+    uint32_t output = 0xff0000ffu;
+    tkui_raster_surface surface = { &output, 1, 1, 1, { 0, 0, 1, 1 }, 0xff000000u };
+    tkui_raster_slice invalid = normal;
+
+    CHECK(tkui_raster_slices_draw(&surface, &destination, &normal, &hover, &pressed, 128, 128));
+    CHECK(output == 0xff2020bfu);
+    output = 0xff0000ffu;
+    CHECK(tkui_raster_slices_draw(&surface, &destination, &normal, &hover, &pressed, 255, 255));
+    CHECK(output == 0xff0000ffu);
+    CHECK(tkui_raster_slices_draw(&surface, &destination, &normal, &hover, NULL, 0, 255));
+    CHECK(output == 0xff00807fu);
+    output = 0xff0000ffu;
+    CHECK(tkui_raster_slices_draw(&surface, &destination, &normal, NULL, NULL, 128, 128));
+    CHECK(output == 0xff80007fu);
+
+    invalid.source_insets[0] = 1;
+    CHECK(!tkui_raster_slices_draw(&surface, &destination, &normal, &invalid, NULL, 0, 0));
+    invalid = normal;
+    invalid.destination_insets[2] = 1;
+    CHECK(!tkui_raster_slices_draw(&surface, &destination, &normal, NULL, &invalid, 0, 0));
+    CHECK(!tkui_raster_slices_draw(&surface, &destination, &normal, NULL, NULL, 0, 256));
+    CHECK(!tkui_raster_slices_draw(&surface, &destination, NULL, NULL, NULL, 0, 0));
+    CHECK(output == 0xff80007fu);
+}
+
+/**
  * @brief Runs portable checks without windows, files, allocations, and graphical dependencies.
  * @return 0 for success; 1 for any geometry, sampling, or memory preservation violation.
  */
@@ -277,6 +397,8 @@ int main(void)
     test_destination();
     test_partial();
     test_limits();
+    test_slices_geometry();
+    test_slices_blend();
     if (!failures)
     {
         puts("Portable PBGRA placement, sampling, composition, cache and clipping checks passed.");

@@ -21,6 +21,75 @@ Handle the returned status before showing the window. Clear a flag from `overrid
 
 ![Theme Designer updating the live preview and selecting a source export language](../examples/theme_designer/demo.gif)
 
+### Sprite themes
+
+The current palette, font and layout come from the code theme. Sprite regions replace
+individual parts of the drawing, such as a button body, a checkbox indicator or a
+progress bar track.
+
+To author a theme independently of the application code, draw the component states in an
+atlas and write their regions in a UTF-8 text map. Start the map with `TactikUI Sprites 1`.
+Optionally set the source DPI with `dpi 96`. Each subsequent row contains the widget kind,
+drawing part, state, source rectangle as `x y width height`, and nine-slice insets as
+`left top right bottom`. Use lowercase names with underscores, such as `repeat_button`.
+Combine state flags with `+`, as in `checked+hover`. Blank lines and comments starting
+with `#` are accepted. [Sample atlas](../examples/shared/sprite_theme_atlas.png) ·
+[Sample map](../examples/shared/sprite_theme_atlas.tksprites)
+
+```c
+tkui_status status = tkui_app_load_sprite_theme_file_utf8(
+    app, "sprite_theme_atlas.png", "sprite_theme_atlas.tksprites");
+```
+
+C++ applications can use `application::load_sprite_theme` with the same two UTF-8 paths.
+To embed an atlas instead, pass your encoded image bytes and region table to
+`tkui_app_set_sprite_theme` in C or `application::sprite_theme` in C++. This example uses
+the first three 16 × 16 pixel cells from the sample atlas for a Button. Here `atlas` and
+`atlas_size` are the bytes and byte count, and `app` is the live application on its UI thread.
+
+```c
+const tkui_sprite_region regions[] = {
+    { TKUI_BUTTON, TKUI_SPRITE_BODY, TKUI_SPRITE_NORMAL, { 0, 0, 16, 16 }, 5, 5, 5, 5 },
+    { TKUI_BUTTON, TKUI_SPRITE_BODY, TKUI_SPRITE_HOVER, { 16, 0, 16, 16 }, 5, 5, 5, 5 },
+    { TKUI_BUTTON, TKUI_SPRITE_BODY, TKUI_SPRITE_PRESSED, { 32, 0, 16, 16 }, 5, 5, 5, 5 }
+};
+const tkui_sprite_theme sprites = { atlas,
+                                   atlas_size,
+                                   regions,
+                                   sizeof(regions) / sizeof(regions[0]),
+                                   96 };
+tkui_status status = tkui_app_set_sprite_theme(app, &sprites);
+```
+
+Each region identifies a widget kind, drawing part and state. Coordinates and the four
+left, top, right and bottom insets use pixels in the source image. Nine-slice rendering
+preserves the corners, stretches the edges along one axis and scales the center to fill
+the space. The atlas DPI controls how large the insets appear at the window's DPI. Set
+it to 96 for a standard-resolution asset or 192 for its double-resolution version.
+
+Use an ordinary state as the base for its hover and pressed sprites. Checked, mixed and
+disabled appearances can have their own regions. Missing regions use the available
+base appearance or the code-defined drawing. The code theme also supplies captions,
+focus cues and high-contrast rendering. Choose sprite colors that contrast with the
+active palette's text. An explicit widget background, border or radius switches that
+widget to code-defined drawing.
+
+| Drawing part | Widgets |
+| --- | --- |
+| `body` | Button family, Badge, EditLine, ComboBox, NumberBox, Label, Window, ColumnLayout, RowLayout, GridLayout and FormLayout |
+| `track` | Slider, ProgressBar and ToggleSwitch |
+| `thumb` | Slider and ToggleSwitch |
+| `fill` | Slider and ProgressBar |
+| `indicator` | Checkbox and RadioButton |
+
+The application decodes the atlas and copies the region table before the call returns.
+Check the result and pass `NULL` to clear the sprite atlas at runtime. The **Sprite theme**
+tab in both galleries compares the rendered controls with the seven source regions.
+[Complete region table](../examples/shared/demo_sprite_theme.h) ·
+[Public API](../include/tactik/tui.h)
+
+![C++14 gallery rendering the sprite atlas, compact and wide buttons, and a progress bar](media/sprite-theme.png)
+
 ## Virtual ListView data
 
 Attach a `tkui_list_view_data_source_utf8` with `tkui_list_view_set_data_source_utf8`. Implement `get_count`, `get_id`, `find_id` and `get_text`. Keep each nonzero row ID stable across reordering and filtering. `find_id` maps an ID back to its current index or returns `-1` for a missing row. Keep the borrowed context alive while the source is attached, and keep each borrowed cell string valid until the next source callback.

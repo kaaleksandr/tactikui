@@ -1,5 +1,6 @@
 /** @file tkui_sdl_app_slider_draw.c @brief Common CPU geometry, palette and caption SDL Slider. */
 #include "tkui_sdl_app_slider_internal.h"
+#include "tkui_sdl_app_sprite_internal.h"
 #include <tactik/core/tkui_raster_marks.h>
 
 /**
@@ -119,7 +120,7 @@ static void slider_ticks(tkui_raster_surface *surface,
 }
 
 /**
- * @brief Draws the slider with current hover, press, and focus feedback without allocations.
+ * @brief Draws optional slider sprites, captions, and current hover, press, and focus feedback.
  * @param surface Borrowed framebuffer from clip Slider; not NULL.
  * @param window Borrowed owner of zoom and focus; not NULL.
  * @param node A hosted Slider with ready resources; not NULL.
@@ -140,6 +141,9 @@ tkui_sdl_status tkui_sdl_app_slider_draw(tkui_raster_surface *surface,
     tkui_slider_layout_input input;
     tkui_slider_placement metrics;
     tkui_core_rect active;
+    int hover = tkui_motion_sample(&node->state.hover_motion, now);
+    int press = tkui_motion_sample(&node->state.press_motion, now);
+    unsigned state;
     int radius, thickness;
     appearance.theme = theme;
     appearance.style = &node->state.style;
@@ -147,16 +151,16 @@ tkui_sdl_status tkui_sdl_app_slider_draw(tkui_raster_surface *surface,
     appearance.enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
     appearance.high_contrast = node->state.app->state.high_contrast;
     appearance.invalid = node->state.validation.invalid;
+    state = appearance.enabled ? TKUI_SPRITE_NORMAL : TKUI_SPRITE_DISABLED;
     tkui_sdl_app_slider_layout_input(window, node, 0, &input);
     if (!tkui_core_slider_layout(&input, &metrics))
     {
         return TKUI_SDL_PLATFORM;
     }
-    colors = tkui_core_slider_colors(&appearance,
-                                     tkui_motion_sample(&node->state.hover_motion, now),
-                                     tkui_motion_sample(&node->state.press_motion, now));
+    colors = tkui_core_slider_colors(&appearance, hover, press);
     ticks = tkui_core_slider_tick_colors(&appearance, 0);
-    if (!tkui_raster_box(surface, &node->state.layout_bounds, background, background, 0))
+    if (!tkui_sdl_app_sprite_parent_body(node) &&
+        !tkui_raster_box(surface, &node->state.layout_bounds, background, background, 0))
     {
         return TKUI_SDL_PLATFORM;
     }
@@ -190,11 +194,41 @@ tkui_sdl_status tkui_sdl_app_slider_draw(tkui_raster_surface *surface,
             radius = requested < radius ? requested : radius;
         }
         /* Full captions may leave the zero axis; empty shapes are not passed to raster_box. */
-        if ((metrics.track.right > metrics.track.left && metrics.track.bottom > metrics.track.top &&
-             !tkui_raster_box(
-                 surface, &metrics.track, colors.track, colors.track_border, thickness / 2)) ||
-            (active.right > active.left && active.bottom > active.top &&
-             !tkui_raster_box(surface, &active, colors.active, colors.active, thickness / 2)) ||
+        if (metrics.track.right > metrics.track.left && metrics.track.bottom > metrics.track.top &&
+            !tkui_sdl_app_sprite_draw(surface,
+                                      window,
+                                      node,
+                                      &metrics.track,
+                                      TKUI_SPRITE_TRACK,
+                                      state,
+                                      (unsigned)hover,
+                                      (unsigned)press) &&
+            !tkui_raster_box(
+                surface, &metrics.track, colors.track, colors.track_border, thickness / 2))
+        {
+            return TKUI_SDL_PLATFORM;
+        }
+        if (active.right > active.left && active.bottom > active.top &&
+            !tkui_sdl_app_sprite_draw(surface,
+                                      window,
+                                      node,
+                                      &active,
+                                      TKUI_SPRITE_FILL,
+                                      state,
+                                      (unsigned)hover,
+                                      (unsigned)press) &&
+            !tkui_raster_box(surface, &active, colors.active, colors.active, thickness / 2))
+        {
+            return TKUI_SDL_PLATFORM;
+        }
+        if (!tkui_sdl_app_sprite_draw(surface,
+                                      window,
+                                      node,
+                                      &metrics.knob,
+                                      TKUI_SPRITE_THUMB,
+                                      state,
+                                      (unsigned)hover,
+                                      (unsigned)press) &&
             !tkui_raster_box(surface, &metrics.knob, colors.knob, colors.knob_border, radius))
         {
             return TKUI_SDL_PLATFORM;

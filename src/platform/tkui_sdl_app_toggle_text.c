@@ -1,6 +1,7 @@
 /** @file tkui_sdl_app_toggle_text.c @brief SDL ToggleSwitch: general layout and CPU drawing. */
 #include "tkui_sdl_app_internal.h"
 #include "tkui_sdl_app_button_internal.h"
+#include "tkui_sdl_app_sprite_internal.h"
 #include <tactik/core/tkui_layout.h>
 #include <tactik/core/tkui_raster_marks.h>
 
@@ -161,7 +162,7 @@ tkui_status tkui_sdl_app_toggle_prepare(tkui_window *window, tkui_widget *node)
 }
 
 /**
- * @brief Draws the captions, interpolated switch track, and focus glow.
+ * @brief Draws the captions, switch track and thumb with optional sprites, and focus glow.
  * @param surface Framebuffer with clip component and dirty; not NULL, borrowed.
  * @param window Live frame window under SDK guard; not NULL, borrowed.
  * @param node Hosted ToggleSwitch with committed resources; not NULL, borrowed.
@@ -180,6 +181,9 @@ tkui_sdl_status tkui_sdl_app_toggle_draw(tkui_raster_surface *surface,
     tkui_toggle_placement placement;
     tkui_toggle_appearance appearance;
     tkui_toggle_colors colors;
+    int hover = tkui_motion_sample(&node->state.hover_motion, now);
+    int press = tkui_motion_sample(&node->state.press_motion, now);
+    unsigned state = node->state.checked ? TKUI_SPRITE_CHECKED : TKUI_SPRITE_NORMAL;
     int radius;
     input.on_amount = tkui_motion_sample(&node->state.toggle_motion, now);
     if (!tkui_core_toggle_layout(&input, &placement))
@@ -192,10 +196,11 @@ tkui_sdl_status tkui_sdl_app_toggle_draw(tkui_raster_surface *surface,
     appearance.enabled = tkui_core_tree_enabled(&tkui_sdl_app_tree, node);
     appearance.high_contrast = app->state.high_contrast;
     appearance.invalid = node->state.validation.invalid;
-    colors = tkui_core_toggle_colors(&appearance,
-                                     input.on_amount,
-                                     tkui_motion_sample(&node->state.hover_motion, now),
-                                     tkui_motion_sample(&node->state.press_motion, now));
+    if (!appearance.enabled)
+    {
+        state |= TKUI_SPRITE_DISABLED;
+    }
+    colors = tkui_core_toggle_colors(&appearance, input.on_amount, hover, press);
     radius = (placement.track.bottom - placement.track.top) / 2;
     if (!appearance.high_contrast && (node->state.style.override_mask & TKUI_STYLE_RADIUS))
     {
@@ -220,12 +225,28 @@ tkui_sdl_status tkui_sdl_app_toggle_draw(tkui_raster_surface *surface,
     }
     if (placement.track.right > placement.track.left &&
         placement.track.bottom > placement.track.top &&
+        !tkui_sdl_app_sprite_draw(surface,
+                                  window,
+                                  node,
+                                  &placement.track,
+                                  TKUI_SPRITE_TRACK,
+                                  state,
+                                  (unsigned)hover,
+                                  (unsigned)press) &&
         !tkui_raster_box(surface, &placement.track, colors.fill, colors.border, radius))
     {
         return TKUI_SDL_PLATFORM;
     }
     if (placement.thumb.right > placement.thumb.left &&
         placement.thumb.bottom > placement.thumb.top &&
+        !tkui_sdl_app_sprite_draw(surface,
+                                  window,
+                                  node,
+                                  &placement.thumb,
+                                  TKUI_SPRITE_THUMB,
+                                  state,
+                                  (unsigned)hover,
+                                  (unsigned)press) &&
         !tkui_raster_circle(surface, &placement.thumb, colors.thumb, colors.thumb_border))
     {
         return TKUI_SDL_PLATFORM;

@@ -270,7 +270,15 @@ static int demo(void)
             /* Select a gallery page before the smoke driver captures the presented surface. */
             const char *page =
                 SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "TACTIK_DEMO_CAPTURE_PAGE");
-            if (page)
+            const char *mode =
+                SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "TACTIK_DEMO_SMOKE");
+            if (mode && strcmp(mode, "sprites") == 0)
+            {
+                demo_remember_status(
+                    &view, tkui_tab_view_set_current_index(view.pages_parent, DEMO_SPRITE_PAGE));
+                demo_configure_sprite_theme(&view, 1);
+            }
+            else if (page)
             {
                 char *end;
                 long index = strtol(page, &end, 10);

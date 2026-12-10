@@ -954,6 +954,50 @@ typedef struct tkui_pixel_rect
     int height;
 } tkui_pixel_rect;
 
+/** @brief The drawn part to replace with an atlas sprite. */
+typedef enum tkui_sprite_part
+{
+    TKUI_SPRITE_BODY,     /**< Button, badge, field, label or layout surface. */
+    TKUI_SPRITE_TRACK,    /**< Slider, progress bar or toggle switch track. */
+    TKUI_SPRITE_THUMB,    /**< Slider or toggle switch handle. */
+    TKUI_SPRITE_FILL,     /**< Slider or progress bar value fill. */
+    TKUI_SPRITE_INDICATOR /**< Checkbox or radio indicator, including its check mark. */
+} tkui_sprite_part;
+
+/** @brief Visual state flags for selecting an atlas region. */
+typedef enum tkui_sprite_state
+{
+    TKUI_SPRITE_NORMAL = 0,        /**< Resting, enabled and unchecked. */
+    TKUI_SPRITE_CHECKED = 1,       /**< Checked choice, toggle button or switch. */
+    TKUI_SPRITE_INDETERMINATE = 2, /**< Mixed checkbox or indeterminate progress bar. */
+    TKUI_SPRITE_DISABLED = 4, /**< Disabled, optionally combined with the checked or mixed flag. */
+    TKUI_SPRITE_HOVER = 8,    /**< Hovered, optionally combined with the checked or mixed flag. */
+    TKUI_SPRITE_PRESSED = 16  /**< Pressed, optionally combined with the checked or mixed flag. */
+} tkui_sprite_state;
+
+/** @brief One sprite mapped to a component part and visual state. */
+typedef struct tkui_sprite_region
+{
+    tkui_widget_kind kind;  /**< Exact component kind, such as TKUI_BUTTON or TKUI_REPEAT_BUTTON. */
+    tkui_sprite_part part;  /**< The affected layer; see tkui_sprite_part. */
+    unsigned state;         /**< Valid combination of tkui_sprite_state flags. */
+    tkui_pixel_rect source; /**< Nonempty source rectangle within the atlas, in pixels. */
+    int left;               /**< Left nine-slice inset, in atlas pixels. */
+    int top;                /**< Top nine-slice inset, in atlas pixels. */
+    int right;              /**< Right nine-slice inset, in atlas pixels. */
+    int bottom;             /**< Bottom nine-slice inset, in atlas pixels. */
+} tkui_sprite_region;
+
+/** @brief Application-wide appearance supplied by an encoded sprite atlas and its region map. */
+typedef struct tkui_sprite_theme
+{
+    const void *atlas;                 /**< Borrowed encoded PNG, JPEG, BMP or GIF bytes. */
+    size_t atlas_size;                 /**< Encoded byte count from 1 to INT_MAX. */
+    const tkui_sprite_region *regions; /**< Borrowed array with unique kind, part and state keys. */
+    size_t region_count;               /**< Number of regions; at least one. */
+    int atlas_dpi;                     /**< Source density in dots per inch; 0 means 96 DPI. */
+} tkui_sprite_theme;
+
 /** @brief The type of event passed to the item handler. */
 typedef enum tkui_event_type
 {
@@ -1314,6 +1358,36 @@ tkui_status tkui_app_last_status(const tkui_app *app);
  * updated.
  */
 tkui_status tkui_app_set_theme(tkui_app *app, const tkui_theme *theme);
+
+/**
+ * @brief Sets or clears the sprite atlas used to draw parts of components in all app windows.
+ * @param app Borrowed application of the current UI thread; not NULL.
+ * @param theme Borrowed configuration and input buffers, needed only until return; NULL clears it.
+ * @return TKUI_OK on success or an error code. Invalid data or allocation failure retains the
+ *     previous atlas. A backend without component rendering returns TKUI_ERROR_UNSUPPORTED.
+ * @note The palette, layouts, focus and text still come from the code theme. High contrast and
+ *     explicit background, border or radius styles take precedence over sprite drawing, as do
+ *     validation error borders. Disabled and checked/mixed states without a rest sprite use the
+ *     code theme. Hover and press sprites require a rest sprite for their check state.
+ * @note Insets must be non-negative and leave a nonempty center in both axes. With zero insets,
+ *     the entire region stretches. The decoded atlas is limited to 16,777,216 pixels.
+ */
+tkui_status tkui_app_set_sprite_theme(tkui_app *app, const tkui_sprite_theme *theme);
+
+/**
+ * @brief Loads a sprite atlas and its plain-text region map into the application.
+ * @param app Borrowed application of the current UI thread; not NULL.
+ * @param atlas_path Borrowed non-empty UTF-8 path to the encoded image.
+ * @param map_path Borrowed non-empty UTF-8 path to a `TactikUI Sprites 1` map.
+ * @return TKUI_OK on success or an error code. Failure retains the previous sprite theme.
+ * @note Map rows give the kind, part, state, source x/y/width/height and left/top/right/bottom
+ *     insets. An optional `dpi` directive sets the source density. The atlas and map are read
+ *     during this call, and the renderer retains their decoded and parsed data.
+ */
+tkui_status tkui_app_load_sprite_theme_file_utf8(tkui_app *app,
+                                                 const char *atlas_path,
+                                                 const char *map_path);
+
 /**
  * @brief Apply a predefined palette and keeps the mode of selecting its light or dark variant.
  * @param app Amendable annex.

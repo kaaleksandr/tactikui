@@ -7960,6 +7960,27 @@ public:
     }
 
     /**
+     * @brief Sets or clears the component sprite atlas for all application windows.
+     * @param settings Atlas and region map borrowed until return, or nullptr to clear.
+     * @return TKUI_OK on success or an error code; failure retains the previous atlas.
+     */
+    tkui_status sprite_theme(const tkui_sprite_theme *settings) noexcept
+    {
+        return tkui_app_set_sprite_theme(handle_, settings);
+    }
+
+    /**
+     * @brief Loads the component sprite atlas and its region map from files.
+     * @param atlas_path Borrowed non-empty UTF-8 path to the encoded image.
+     * @param map_path Borrowed non-empty UTF-8 path to the plain-text sprite map.
+     * @return TKUI_OK on success or an error code; failure retains the previous atlas.
+     */
+    tkui_status load_sprite_theme(const char *atlas_path, const char *map_path) noexcept
+    {
+        return tkui_app_load_sprite_theme_file_utf8(handle_, atlas_path, map_path);
+    }
+
+    /**
      * @brief Sets the light design theme.
      * @return TKUI_OK on success, or an error code.
      */

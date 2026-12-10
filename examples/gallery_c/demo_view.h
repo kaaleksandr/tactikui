@@ -88,6 +88,7 @@ enum demo_dimensions
     DEMO_DATA_DRAG_PAGE,
     DEMO_CODE_PAGE,
     DEMO_CHART_PAGE,
+    DEMO_SPRITE_PAGE,
     DEMO_PAGE_COUNT,
     DEMO_BUTTON_COUNT = 16,
     DEMO_SLIDER_COUNT = 7,
@@ -146,6 +147,7 @@ typedef struct demo_view
     tkui_widget *pages[DEMO_PAGE_COUNT], *page_items[DEMO_PAGE_COUNT];
     tkui_widget *theme_name, *input, *slider, *progress, *percent;
     tkui_widget *progress_spinner;
+    tkui_widget *sprite_toggle, *sprite_buttons[3];
     tkui_widget *editable, *apply, *reset, *status_label;
     tkui_widget *unit_type;
     tkui_widget *units, *list_options[8], *list_actions[21];
@@ -1038,6 +1040,7 @@ static void demo_build_chart_page(demo_view *view, tkui_widget *page)
 #include "demo_splitter_view.h"
 #include "demo_data_drag_view.h"
 #include "demo_code_view.h"
+#include "demo_sprite_view.h"
 
 /**
  * @brief Creates C99 gallery pages in the given window and fills them with components.
@@ -1064,7 +1067,7 @@ static tkui_status demo_build(demo_view *view, tkui_app *app, tkui_window *windo
         "BreadcrumbBar",    "Choices",         "Validation & fonts",
         "Layouts",          "Splitter",        "ListView source",
         "Toolbar",          "Drag & drop",     "Code editor",
-        "Charts",
+        "Charts",           "Sprite theme",
     };
     tkui_widget *root, *header, *branding, *presets, *appearance;
     tkui_widget *page;
@@ -1389,6 +1392,8 @@ static tkui_status demo_build(demo_view *view, tkui_app *app, tkui_window *windo
         view, tkui_column_layout(view->page_items[DEMO_CODE_PAGE]), TKUI_FILL, TKUI_FILL, 0, 8);
     view->pages[DEMO_CHART_PAGE] = demo_layout(
         view, tkui_scroll_view(view->page_items[DEMO_CHART_PAGE]), TKUI_FILL, TKUI_FILL, 12, 8);
+    view->pages[DEMO_SPRITE_PAGE] = demo_layout(
+        view, tkui_scroll_view(view->page_items[DEMO_SPRITE_PAGE]), TKUI_FILL, TKUI_FILL, 12, 8);
     /* The name of the range helps to verify intentional truncation of scroll content. */
     demo_remember_status(
         view, tkui_set_text_utf8(view->pages[DEMO_VALIDATION_PAGE], "Validation form content"));
@@ -1413,6 +1418,7 @@ static tkui_status demo_build(demo_view *view, tkui_app *app, tkui_window *windo
     demo_build_data_drag_page(view, view->pages[DEMO_DATA_DRAG_PAGE]);
     demo_build_code_page(view, view->pages[DEMO_CODE_PAGE]);
     demo_build_chart_page(view, view->pages[DEMO_CHART_PAGE]);
+    demo_build_sprite_page(view, view->pages[DEMO_SPRITE_PAGE]);
 #if defined(TACTIK_EXAMPLE_SMOKE) && defined(TACTIK_DEMO_SDL)
     demo_code_smoke_page(view);
 #endif

@@ -8,6 +8,7 @@
 #include "cpp_gallery_inspector.hpp"
 #include "cpp_gallery_windows.hpp"
 #include "cpp_gallery_smoke.hpp"
+#include "cpp_gallery_sprite_theme.hpp"
 #include "../shared/demo_chart_data.h"
 #include <cstdio>
 
@@ -64,11 +65,13 @@ struct demo
     int calendar_index = -1;
     int editor_index = -1;
     int charts_index = -1;
+    int sprite_index = -1;
     record_source records;
     model_examples models;
     control_checks controls;
     code_page code;
     window_pages windows;
+    sprite_theme_page sprites;
 #ifdef TACTIK_EXAMPLE_SMOKE
     smoke_run smoke;
 #endif
@@ -152,6 +155,8 @@ struct demo
         built(build_code(page("Code editor", true), code));
         charts_index = ui.tabs.count();
         built(build_charts(page("Charts")));
+        sprite_index = ui.tabs.count();
+        sprites.build(page("Sprite theme"), ui);
         ui.check(ui.tabs.current_index(0));
         ui.listen(ui.tabs,
                   TKUI_CHANGE,
@@ -247,6 +252,11 @@ struct demo
         if (std::strcmp(smoke.mode, "charts") == 0)
         {
             ui.check(ui.tabs.current_index(charts_index));
+        }
+        else if (std::strcmp(smoke.mode, "sprites") == 0)
+        {
+            ui.check(ui.tabs.current_index(sprite_index));
+            sprites.apply(ui, true);
         }
         return ui.result == TKUI_OK;
     }

@@ -1,4 +1,4 @@
-/** @file test_sdl_app_theme.c @brief Public classic/UTF-8 themes before and after SDL app without text stack. */
+/** @file test_sdl_app_theme.c @brief Public classic, UTF-8, and sprite application themes. */
 #define SDL_MAIN_HANDLED
 #include "../../src/platform/tkui_sdl_app_internal.h"
 #include <tactik/core/tkui_theme.h>
@@ -101,7 +101,7 @@ static void before_app(void)
 }
 
 /**
- * @brief Checks the reading of the theme from the workflow and the explicit dark palette factory.
+ * @brief Checks palette reads and sprite setter rejection from a foreign thread.
  * @param context Borrowed live application, UI thread waiting for checkout.
  * @return Zero; violations are counted by the general counter before join.
  */
@@ -115,11 +115,194 @@ static int worker(void *context)
     tkui_theme_dark(&expected);
     CHECK(tkui_theme_from_preset(&theme, TKUI_THEME_BLUE, TKUI_THEME_MODE_DARK) == TKUI_OK);
     CHECK(tkui_core_themes_equal(&theme, &expected));
+    CHECK(tkui_app_set_sprite_theme((tkui_app *)context, NULL) == TKUI_ERROR_THREAD);
+    return 0;
+}
+
+#ifdef TACTIK_SDL_APP_TEXT
+/**
+ * @brief Paints pending changes and reads the center of the actual SDL window surface.
+ * @param window Borrowed visible and laid out window; not NULL.
+ * @return The presented center pixel as 0xRRGGBB, or UINT32_MAX on error.
+ */
+static tkui_color sprite_pixel(tkui_window *window)
+{
+    SDL_Window *native = (SDL_Window *)tkui_native_handle(window);
+    SDL_Surface *surface;
+    Uint8 red, green, blue;
+    CHECK(tkui_sdl_canvas_render(window->canvas,
+                                 window->state.app->state.effective_theme.background,
+                                 tkui_sdl_app_text_draw,
+                                 window) == TKUI_SDL_OK);
+    surface = native ? SDL_GetWindowSurface(native) : NULL;
+    if (!surface ||
+        !SDL_ReadSurfacePixel(surface, surface->w / 2, surface->h / 2, &red, &green, &blue, NULL))
+    {
+        return UINT32_MAX;
+    }
+    return ((uint32_t)red << 16) | ((uint32_t)green << 8) | blue;
+}
+
+/**
+ * @brief Writes fixture bytes to a temporary relative UTF-8 test path.
+ * @param path Borrowed path; not NULL.
+ * @param data Borrowed bytes to write; not NULL.
+ * @param bytes Number of bytes to write.
+ * @return 1 when the complete file was written and closed, otherwise 0.
+ */
+static int write_sprite_fixture(const char *path, const void *data, size_t bytes)
+{
+    SDL_IOStream *file = SDL_IOFromFile(path, "wb");
+    if (file)
+    {
+        size_t written = SDL_WriteIO(file, data, bytes);
+        return SDL_CloseIO(file) && written == bytes;
+    }
     return 0;
 }
 
 /**
- * @brief Checks theme factories, active palette, high contrast mode, and SDL status.
+ * @brief Loads an alternative sprite from files and checks recovery from invalid input.
+ * @param window Borrowed live fixture window with an active atlas.
+ * @param atlas Borrowed RGBA PNG with two 1-pixel frames; not NULL.
+ * @param atlas_size Byte count of the encoded image.
+ * @param previous Expected pixel with the previously installed sprite.
+ * @return Nothing; removes the generated files, which the app does not retain.
+ */
+static void sprite_theme_files(tkui_window *window,
+                               const unsigned char *atlas,
+                               size_t atlas_size,
+                               tkui_color previous)
+{
+    static const char mapping[] =
+        "TactikUI Sprites 1\ndpi 96\ncolumn_layout body normal 1 0 1 1 0 0 0 0\n";
+    static const char invalid[] =
+        "TactikUI Sprites 1\ndpi 96\ncolumn_layout body unknown 1 0 1 1 0 0 0 0\n";
+    unsigned long long id = (unsigned long long)SDL_GetTicksNS();
+    char atlas_path[64], map_path[64];
+    tkui_app *app = window->state.app;
+    snprintf(atlas_path, sizeof(atlas_path), "sprite-atlas-%llu.png", id);
+    snprintf(map_path, sizeof(map_path), "sprite-map-%llu.txt", id);
+
+    CHECK(write_sprite_fixture(atlas_path, atlas, atlas_size));
+    CHECK(tkui_app_load_sprite_theme_file_utf8(app, atlas_path, map_path) == TKUI_ERROR_IO);
+    CHECK(write_sprite_fixture(map_path, invalid, sizeof(invalid) - 1));
+    CHECK(tkui_app_load_sprite_theme_file_utf8(app, atlas_path, map_path) == TKUI_ERROR_FORMAT);
+    CHECK(tkui_sdl_canvas_invalidate(window->canvas, NULL) == TKUI_SDL_OK);
+    CHECK(sprite_pixel(window) == previous);
+
+    CHECK(write_sprite_fixture(map_path, mapping, sizeof(mapping) - 1));
+    CHECK(tkui_app_load_sprite_theme_file_utf8(app, atlas_path, map_path) == TKUI_OK);
+    CHECK(remove(map_path) == 0);
+    CHECK(remove(atlas_path) == 0);
+    CHECK(sprite_pixel(window) == 0x20b0f0u);
+}
+
+/**
+ * @brief Checks copied sprite resources, failed replacements, and precedence of procedural styles.
+ * @param app Borrowed live UI thread application; not NULL.
+ * @return Nothing; invalid requests retain the same atlas and the code palette stays available.
+ */
+static void sprite_themes(tkui_app *app)
+{
+    /* Two RGBA pixels: translucent (224, 80, 32, 128) and opaque (32, 176, 240, 255). */
+    static const unsigned char encoded[] = {
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0xf4,
+        0x22, 0x7f, 0x8a, 0x00, 0x00, 0x00, 0x11, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x78,
+        0x10, 0xa0, 0xd0, 0xa0, 0xb0, 0xe1, 0xc3, 0x7f, 0x00, 0x11, 0xe8, 0x04, 0x90, 0xd5, 0xc3,
+        0x15, 0x1f, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82
+    };
+    const tkui_sprite_region background = {
+        TKUI_COLUMN_LAYOUT, TKUI_SPRITE_BODY, TKUI_SPRITE_NORMAL, { 0, 0, 1, 1 }, 0, 0, 0, 0
+    };
+    unsigned char input[sizeof(encoded)];
+    tkui_sprite_region regions[] = { background, background };
+    tkui_sprite_theme sprites = { input, sizeof(input), regions, 1, 0 };
+    tkui_theme theme, assigned;
+    tkui_style style = { 0 };
+    tkui_window *window;
+    tkui_widget *root;
+    const tkui_color composed = 0x804030u;
+    int high_contrast;
+    size_t live;
+
+    tkui_theme_light(&theme);
+    theme.background = 0x203040u;
+    CHECK(tkui_app_set_theme(app, &theme) == TKUI_OK);
+    window = tkui_window_create(app, L"Sprite theme", 160, 120);
+    root = tkui_window_root(window);
+    CHECK(window && root);
+    if (!window || !root)
+    {
+        return;
+    }
+    tkui_window_show(window);
+    CHECK(tkui_app_last_status(app) == TKUI_OK);
+    high_contrast = app->state.high_contrast;
+    /* Hold the test background constant while exercising the high contrast paint gate. */
+    app->state.high_contrast = 0;
+    app->state.effective_theme.background = theme.background;
+    CHECK(sprite_pixel(window) == theme.background);
+
+    memcpy(input, encoded, sizeof(input));
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_OK);
+    memset(input, 0, sizeof(input));
+    regions[0].source.x = 1;
+    CHECK(sprite_pixel(window) == composed);
+    assigned = tkui_app_theme(app);
+    CHECK(tkui_core_themes_equal(&theme, &assigned));
+
+    live = tkui_test_live_allocations();
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_ERROR_FORMAT);
+    sprites.atlas = encoded;
+    regions[0].source.width = 2;
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_ERROR_ARGUMENT);
+    regions[0] = background;
+    regions[0].left = 1;
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_ERROR_ARGUMENT);
+    regions[0] = background;
+    sprites.region_count = 2;
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_ERROR_ARGUMENT);
+    sprites.region_count = 1;
+    regions[0].kind = TKUI_BUTTON;
+    regions[0].state = TKUI_SPRITE_HOVER;
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_ERROR_ARGUMENT);
+    regions[0] = background;
+    tkui_test_fail_allocations_after(0);
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_ERROR_MEMORY);
+    tkui_test_reset_allocations();
+    CHECK(tkui_test_live_allocations() == live);
+    CHECK(tkui_sdl_canvas_invalidate(window->canvas, NULL) == TKUI_SDL_OK);
+    CHECK(sprite_pixel(window) == composed);
+
+    style.override_mask = TKUI_STYLE_BACKGROUND;
+    style.background = 0x204060u;
+    CHECK(tkui_set_style(root, &style) == TKUI_OK);
+    CHECK(sprite_pixel(window) == style.background);
+    style.override_mask = 0;
+    CHECK(tkui_set_style(root, &style) == TKUI_OK);
+    CHECK(sprite_pixel(window) == composed);
+
+    app->state.high_contrast = 1;
+    CHECK(tkui_sdl_canvas_invalidate(window->canvas, NULL) == TKUI_SDL_OK);
+    CHECK(sprite_pixel(window) == theme.background);
+    app->state.high_contrast = 0;
+    CHECK(tkui_sdl_canvas_invalidate(window->canvas, NULL) == TKUI_SDL_OK);
+    CHECK(sprite_pixel(window) == composed);
+
+    sprite_theme_files(window, encoded, sizeof(encoded), composed);
+    CHECK(tkui_app_set_sprite_theme(app, NULL) == TKUI_OK);
+    CHECK(sprite_pixel(window) == theme.background);
+    CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_OK);
+    CHECK(sprite_pixel(window) == composed);
+    app->state.high_contrast = high_contrast;
+    tkui_window_destroy(window);
+}
+#endif
+
+/**
+ * @brief Checks theme factories, active palettes and sprites, high contrast, and SDL status.
  * @return Zero on success; one on failure, resources are released before counting.
  */
 int main(void)
@@ -127,6 +310,7 @@ int main(void)
     size_t live = tkui_test_live_allocations();
     tkui_app *app;
     before_app();
+    CHECK(tkui_app_set_sprite_theme(NULL, NULL) == TKUI_ERROR_ARGUMENT);
     app = tkui_app_create();
     CHECK(app);
     if (app)
@@ -173,6 +357,17 @@ int main(void)
             SDL_WaitThread(thread, NULL);
         }
         CHECK(tkui_sdl_check_thread() == TKUI_SDL_OK);
+#ifdef TACTIK_SDL_APP_TEXT
+        sprite_themes(app);
+#else
+        {
+            const tkui_sprite_theme sprites = { 0 };
+            CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_ERROR_UNSUPPORTED);
+            CHECK(tkui_app_load_sprite_theme_file_utf8(app, "atlas.png", "atlas.txt") ==
+                  TKUI_ERROR_UNSUPPORTED);
+            CHECK(tkui_app_set_sprite_theme(app, NULL) == TKUI_OK);
+        }
+#endif
         tkui_app_destroy(app);
     }
     CHECK(tkui_sdl_check_thread() == TKUI_SDL_NOT_INITIALIZED);
