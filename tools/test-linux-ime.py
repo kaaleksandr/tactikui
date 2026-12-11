@@ -385,7 +385,8 @@ def run_session(arguments):
                     if time.monotonic() >= deadline or engine.poll() is not None:
                         raise RuntimeError("Fcitx did not become ready")
                     time.sleep(0.1)
-                application = subprocess.Popen([str(arguments.executable)], env=environment,
+                application = subprocess.Popen([str(arguments.executable),
+                                                *(["--editor"] if arguments.editor else [])], env=environment,
                                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                                text=True, encoding="utf-8")
                 messages = queue.Queue()
@@ -488,6 +489,7 @@ def main():
     parser.add_argument("--driver", choices=("x11", "wayland"), default="x11")
     parser.add_argument("--ime-prefix", type=Path, default=Path("/usr"))
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--editor", action="store_true", help="Test the scrolled multiline CodeEditor")
     parser.add_argument("--fractional-scale", action="store_true",
                         help="Change the nested Wayland output from 100%% to 125%% between compositions")
     parser.add_argument("--session", action="store_true", help=argparse.SUPPRESS)
@@ -513,6 +515,7 @@ def main():
             "--session", "--executable", str(arguments.executable),
             "--driver", arguments.driver,
             "--ime-prefix", str(arguments.ime_prefix), "--output", str(arguments.output),
+            *(["--editor"] if arguments.editor else []),
             *(["--fractional-scale"] if arguments.fractional_scale else [])],
             check=False).returncode
 

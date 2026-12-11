@@ -31,11 +31,14 @@ change the nested output from 100% to 125% between compositions and check the ne
 candidate position. The runner records the compositor scale and field anchor with the
 candidate screenshots. [Runner](../tools/test-linux-ime.py) · [Wayland runtime](../third_party/libdecor/README.md)
 
+Add `--editor` to run the same checks with a CodeEditor scrolled to a selected word on line 65.
+Use a distinct `--output` directory to retain both sets of results.
+
 ![Fcitx5 candidates displayed at the EditLine caret after changing the nested Wayland output to 125%](media/ime-wayland-125.png)
 
 ## Windows with TSF
 
-Run the executable from a test desktop with a Pinyin input method available. Capture the console output as UTF-8 if recording the result.
+Run the executable from a test desktop with a Pinyin input method available. Capture the console output as UTF-8 if recording the result. Repeat the steps with `tactik_ime_acceptance.exe --editor` for the scrolled CodeEditor, on x86 and x64.
 
 1. Activate Pinyin. The field begins with `seed` selected.
 2. Type `ni`. The uncommitted text should appear in the field and the candidate list at the caret. Press Escape. The committed text should still be `seed`.

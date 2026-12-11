@@ -1,12 +1,21 @@
 /** @file @brief Real IME scene: compose, undo, make and undo. */
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
+#include <tactik/tkui_code_editor.h>
 #include <tactik/tkui_utf8.h>
 #include <stdio.h>
+#include <string.h>
+
+enum
+{
+    EDITOR_TARGET_LINE = 64,
+    EDITOR_TRAILING_LINES = 40
+};
 
 /** @brief The field belongs to the application; the SDL watch counter is accessible from a foreign stream. */
 static tkui_widget *ime_field;
 static SDL_AtomicInt ime_preedits;
+static int ime_editor;
 
 /**
  * @brief Writes current OS notifications without generating events and changing the model.
@@ -49,7 +58,22 @@ static void ime_event(tkui_event_utf8 *event, void *context)
     (void)context;
     if (event->type == TKUI_CHANGE || event->type == TKUI_CLOSE)
     {
-        tkui_get_text_utf8(ime_field, text, sizeof(text));
+        if (ime_editor)
+        {
+            const tkui_code_document *document = tkui_code_editor_document(ime_field);
+            size_t first = tkui_code_document_line_start(document, EDITOR_TARGET_LINE);
+            size_t last = tkui_code_document_line_end(document, EDITOR_TARGET_LINE);
+            if (first == EDITOR_TARGET_LINE && last - first < sizeof(text) &&
+                tkui_code_document_line_count(document) ==
+                    EDITOR_TARGET_LINE + EDITOR_TRAILING_LINES + 1)
+            {
+                tkui_code_document_read(document, first, text, last - first);
+            }
+        }
+        else
+        {
+            tkui_get_text_utf8(ime_field, text, sizeof(text));
+        }
         printf("%s\t%s\t%d\n",
                event->type == TKUI_CLOSE ? "CLOSE" : "CHANGE",
                text,
@@ -84,8 +108,19 @@ static tkui_window *ime_create(tkui_app *app)
     {
         return NULL;
     }
-    ime_field = tkui_edit_line_utf8(root, "seed");
-    layout.height = 36;
+    if (ime_editor)
+    {
+        char text[EDITOR_TARGET_LINE + 4 + EDITOR_TRAILING_LINES + 1];
+        memset(text, '\n', sizeof(text) - 1);
+        memcpy(text + EDITOR_TARGET_LINE, "seed", 4);
+        text[sizeof(text) - 1] = '\0';
+        ime_field = tkui_code_editor_utf8(root, text);
+    }
+    else
+    {
+        ime_field = tkui_edit_line_utf8(root, "seed");
+    }
+    layout.height = ime_editor ? 260 : 36;
     layout.padding = 6;
     if (!ime_field || tkui_set_layout(ime_field, &layout) != TKUI_OK ||
         !tkui_label_utf8(root, "Окно кандидатов должно следовать за кареткой.") ||
@@ -97,22 +132,46 @@ static tkui_window *ime_create(tkui_app *app)
     tkui_window_show(window);
     tkui_window_update_layout(window);
     tkui_focus(ime_field);
-    if (tkui_edit_line_set_selection(ime_field, 0, 4) != TKUI_OK)
+    if (ime_editor)
     {
-        return NULL;
+        tkui_pixel_rect caret;
+        const tkui_code_document *document = tkui_code_editor_document(ime_field);
+        if (!tkui_code_editor_find(ime_field, "seed", 0) ||
+            tkui_code_editor_scroll(ime_field, EDITOR_TARGET_LINE - 2, 0) != TKUI_OK ||
+            !tkui_code_editor_anchor(
+                ime_field, tkui_code_document_selection(document, 0).caret, &caret))
+        {
+            return NULL;
+        }
+        bounds = (tkui_rect){ caret.x, caret.y, caret.width, caret.height };
     }
-    bounds = tkui_get_bounds(ime_field);
+    else
+    {
+        if (tkui_edit_line_set_selection(ime_field, 0, 4) != TKUI_OK)
+        {
+            return NULL;
+        }
+        bounds = tkui_get_bounds(ime_field);
+    }
     printf("READY\t%d\t%d\t%d\t%d\n", bounds.x, bounds.y, bounds.width, bounds.height);
     fflush(stdout);
     return window;
 }
 
 /**
- * @brief Launches the OS entry window; the window manager specifies when to close.
- * @return The UI code of the cycle or the unit when the preparation fails; all resources are released.
+ * @brief Launches the EditLine or scrolled CodeEditor IME fixture.
+ * @param argc Number of command-line arguments, including the executable name.
+ * @param argv Borrowed arguments. The optional --editor selects the multiline fixture.
+ * @return UI loop result, 1 on setup failure or 2 for invalid arguments. Releases all resources.
  */
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "--editor")))
+    {
+        fputs("Usage: tactik_ime_acceptance [--editor]\n", stderr);
+        return 2;
+    }
+    ime_editor = argc == 2;
     tkui_app *app = tkui_app_create();
     int result = 1;
     if (!app)

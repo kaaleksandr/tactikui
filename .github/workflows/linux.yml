@@ -185,6 +185,13 @@ jobs:
                       --executable build/linux-integration/tactik_ime_acceptance \
                       --output 'build/ci-ime/${{ matrix.driver }}'
 
+            - name: Test real Pinyin candidates at the scrolled CodeEditor caret
+              run: |
+                  runuser -u tactik-ime -- python3 tools/test-linux-ime.py \
+                      --driver '${{ matrix.driver }}' --editor \
+                      --executable build/linux-integration/tactik_ime_acceptance \
+                      --output 'build/ci-ime/${{ matrix.driver }}-editor'
+
             - name: Test Wayland Pinyin candidates after a fractional scale change
               if: matrix.driver == 'wayland'
               run: |
