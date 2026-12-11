@@ -162,7 +162,39 @@ static void edit_first_line(tkui_event *event, void *context)
 }
 
 /**
- * @brief Adds a tree, an editor, and a command for editing one line to a two-page tab view.
+ * @brief Inserts a line between the existing lines of the editor.
+ * @param event Borrowed button event, not NULL.
+ * @param context Borrowed editor from the same tab, alive while the button is registered.
+ * @return No return value. The editor publishes the completed insertion to the system client.
+ */
+static void insert_editor_line(tkui_event *event, void *context)
+{
+    if (event->type == TKUI_CLICK)
+    {
+        tkui_widget *editor = context;
+        const tkui_code_document *document = tkui_code_editor_document(editor);
+        size_t start = tkui_code_document_line_start(document, 1);
+        const tkui_code_text_edit edit = { start, start, "inserted\n" };
+        tkui_code_editor_apply_edits(editor, &edit, 1, tkui_code_document_revision(document));
+    }
+}
+
+/**
+ * @brief Undoes the last document edit through the widget's command API.
+ * @param event Borrowed button event, not NULL.
+ * @param context Borrowed editor from the same tab, alive while the button is registered.
+ * @return No return value. The editor publishes the restored document to the system client.
+ */
+static void undo_editor_edit(tkui_event *event, void *context)
+{
+    if (event->type == TKUI_CLICK)
+    {
+        tkui_code_editor_command(context, TKUI_CODE_UNDO, 0);
+    }
+}
+
+/**
+ * @brief Adds a tree and an editor with edit and undo commands to a two-page tab view.
  * @param root Borrowed live owner of the test controls, not NULL.
  * @return Nonzero if the tab view and editor were prepared successfully.
  */
@@ -176,15 +208,20 @@ static int build_editor_tab(tkui_widget *root)
     tkui_widget *label = tkui_label(second, L"Code input");
     tkui_widget *editor = tkui_code_editor_utf8(second, "first\nsecond");
     tkui_widget *status = tkui_label(second, L"Original code value");
-    tkui_widget *revise = tkui_button(second, L"Revise first line");
+    tkui_widget *commands = tkui_row_layout(second);
+    tkui_widget *revise = tkui_button(commands, L"Revise first line");
+    tkui_widget *insert = tkui_button(commands, L"Insert line");
+    tkui_widget *undo = tkui_button(commands, L"Undo edit");
     tkui_layout layout = tkui_layout_default();
     layout.height = 140;
     return first && second && tree && branch >= 0 &&
            tkui_tree_view_add_item(tree, branch, L"Source file", NULL) >= 0 &&
            tkui_tree_view_set_expanded(tree, branch, 0) == TKUI_OK && label && editor && status &&
-           revise && tkui_set_layout(tabs, &layout) == TKUI_OK &&
+           revise && insert && undo && tkui_set_layout(tabs, &layout) == TKUI_OK &&
            tkui_set_labelled_by(editor, label) == TKUI_OK &&
            tkui_on_event(revise, edit_first_line, editor, NULL) == TKUI_OK &&
+           tkui_on_event(insert, insert_editor_line, editor, NULL) == TKUI_OK &&
+           tkui_on_event(undo, undo_editor_edit, editor, NULL) == TKUI_OK &&
            tkui_on_event(editor, check_editor_value, status, NULL) == TKUI_OK;
 }
 

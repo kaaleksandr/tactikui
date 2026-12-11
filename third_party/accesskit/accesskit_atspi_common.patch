@@ -99,7 +99,20 @@
          if self.supports_value() {
              interfaces.insert(Interface::Value);
          }
-@@ -686,6 +690,12 @@
+@@ -554,4 +558,12 @@
+     fn notify_children_changes(&self, adapter: &Adapter, old: &NodeWrapper<'_>) {
++        // Tactik's CodeEditor publishes a complete value and uses only inline text leaves.
++        // AT-SPI exposes the leaves through Text, so editing them cannot change child objects.
++        if old.0.role() == Role::MultilineTextInput && self.0.role() == Role::MultilineTextInput
++            && old.0.raw_value().is_some() && self.0.raw_value().is_some()
++        {
++            return;
++        }
++
+         let old_filtered_children = old.filtered_child_ids().collect::<Vec<NodeId>>();
+         let new_filtered_children = self.filtered_child_ids().collect::<Vec<NodeId>>();
+         for (index, child) in new_filtered_children.iter().enumerate() {
+@@ -686,6 +698,12 @@
              let wrapper = NodeWrapper(&node);
              Ok(wrapper.description().unwrap_or_default())
          })
@@ -112,7 +125,7 @@
      }
  
      pub fn relative(&self, id: NodeId) -> Self {
-@@ -1253,6 +1263,16 @@
+@@ -1253,6 +1271,16 @@
          })
      }
  

@@ -110,6 +110,7 @@ def inspect_form(app):
     assert editor.queryEditableText().setTextContents("updated\ncode")
     wait_for(lambda: named("Code value updated"))
     code = editor.queryText()
+    assert editor.childCount == 0
     assert code.getText(0, -1) == "updated\ncode"
     assert code.setSelection(0, 8, 12)
     wait_for(lambda: code.getSelection(0) == (8, 12))
@@ -142,6 +143,15 @@ def inspect_form(app):
                 ("object:text-changed:delete", 1, 1, previous),
                 ("object:text-changed:insert", 1, 1, replacement),
             ], text_changes
+        text_changes.clear()
+        named("Insert line").queryAction().doAction(0)
+        wait_for(lambda: code.getText(0, -1) == "🌍Ш\ninserted\ncode" and text_changes)
+        assert text_changes == [("object:text-changed:insert", 3, 9, "inserted\n")], text_changes
+        assert editor.childCount == 0
+        text_changes.clear()
+        named("Undo edit").queryAction().doAction(0)
+        wait_for(lambda: code.getText(0, -1) == "🌍Ш\ncode" and text_changes)
+        assert text_changes == [("object:text-changed:delete", 3, 9, "inserted\n")], text_changes
     finally:
         pyatspi.Registry.deregisterEventListener(on_text_change, "object:text-changed")
     summary.queryAction().doAction(0)

@@ -8,8 +8,9 @@
 - Added sprite themes for SDL components, including embedded Sample and light and dark Classic atlases. Applications can load custom PNG atlases and UTF-8 region maps. The C and C++ examples show how to apply embedded and file-backed themes. [Sprite themes](docs/integration.md#sprite-themes)
 - The accessibility tree exposes visible virtual ListView rows, selectable TabView headers and CodeEditor document values. [Application integration](docs/integration.md#dialogs-and-accessible-forms)
 - CodeEditor refreshes only the affected accessibility text lines for consecutive edits that preserve the line count. AccessKit reuses the parent links when child IDs stay in the same order, and AT-SPI computes text notifications from the existing multiline value.
+- AT-SPI skips child-object notifications for CodeEditor text runs and locates changed UTF-8 ranges without decoding both copies of the unchanged text. External clients check line insertion, undo and Unicode change offsets.
 - Linux CI checks AT-SPI through native Wayland in Sway and verifies candidate placement in the scrolled CodeEditor after a fractional scale change. [Platform checks](docs/testing.md#linux)
-- Rendering checks compare compact Button and EditLine text against tall references for every built-in light and dark palette at 100% and 125%. They also cover custom styling, disabled state, high contrast and partial repaint.
+- Compact single-line controls keep painted glyphs visible when they fit within the available height. Rendering checks compare Button, EditLine, editable ComboBox and NumberBox against tall references for every built-in light and dark palette at 100%, 125% and 150%. They also cover custom styling, disabled state, high contrast and partial repaint. Both galleries have a Wayland smoke check at 200%.
 - Updated the color picker and the focus indicator. High contrast still uses a solid focus indicator with system colors.
 - Added Theme Designer, which previews and saves themes and exports C99 and C++14 source.
 - Added 43 focused component examples, plus gallery and application examples with recorded demonstrations.

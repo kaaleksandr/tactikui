@@ -109,6 +109,19 @@
                  }
              }
          }
+@@ -307,6 +307,12 @@
+         is_host_focused: bool,
+         handler: &mut impl ChangeHandler,
+     ) {
++        // An unchanged native focus cannot generate any tree changes or focus events.
++        if self.state.is_host_focused() == is_host_focused
++        {
++            return;
++        }
++
+         let mut changes = InternalChanges::default();
+         let old_state = self.state.clone();
+         self.state
 --- a/src/node.rs
 +++ b/src/node.rs
 @@ -434,6 +434,11 @@

@@ -241,7 +241,7 @@ def check_virtual_table(uia, window):
 
 
 def check_editor_tab(uia, window):
-    """Check multiline replacement, a single-line edit, and selection through UIA.
+    """Check multiline replacement, selection, insertion, and undo through UIA.
 
     @param uia Connected test client.
     @param window Borrowed root element of the fixture.
@@ -273,6 +273,12 @@ def check_editor_tab(uia, window):
     wait(lambda: text.DocumentRange.GetText(-1) == "revised\ncode", "single-line edit")
     assert value.CurrentValue == "revised\ncode"
     assert second_line.GetText(-1) == "code"
+    uia.pattern(uia.named(window, "Insert line"), "Invoke").Invoke()
+    wait(lambda: text.DocumentRange.GetText(-1) == "revised\ninserted\ncode", "inserted line")
+    assert value.CurrentValue == "revised\ninserted\ncode"
+    uia.pattern(uia.named(window, "Undo edit"), "Invoke").Invoke()
+    wait(lambda: text.DocumentRange.GetText(-1) == "revised\ncode", "undo insertion")
+    assert value.CurrentValue == "revised\ncode"
     summary.Select()
     wait(lambda: summary.CurrentIsSelected and not uia.named(window, "Code input"), "summary tab")
 
