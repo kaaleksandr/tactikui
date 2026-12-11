@@ -16,6 +16,18 @@
 - Added 43 focused component examples, plus gallery and application examples with recorded demonstrations.
 - Added an SDK guide and a CMake project for building public examples against an installed GUI package. Installed guides link to the SDK headers.
 
+### Candidate validation
+
+The 0.3.0 SDKs built from revision `4f0ccd446279541e4e60a83afc5a1e73c9d56def99b2245b08fbd68b7b71d92b`
+passed installation and independent C99 and C++14 consumer checks on Windows 11 x86 and x64
+builds with Clang/MSVC, and on Debian 13 x86-64 with GCC in X11 and Wayland sessions. External
+UI Automation and AT-SPI checks passed. The Windows x86 runtime bundle passed on Windows 11.
+The Debian Wayland run also checked real Pinyin after a change to 125% scale and both galleries
+at 200%.
+
+Windows 7 SP1 x86 runtime acceptance and Windows Pinyin on mixed-DPI displays remain pending.
+[Platform test procedures](docs/testing.md) · [IME acceptance](docs/ime-acceptance.md)
+
 ## 0.2 SDK baseline
 
 - The Windows and Linux GUI uses SDL3 with a shared CPU renderer. The headless core remains separately installable.
