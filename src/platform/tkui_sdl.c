@@ -706,21 +706,40 @@ tkui_sdl_status tkui_sdl_window_get_cursor(tkui_sdl_window *window, tkui_sdl_cur
  * @brief Changes the visibility of the window and removes its own cursor when hidden without changing ownership.
  * @param window Borrowed active window; not NULL.
  * @param visible A non-zero value shows the window; a zero value hides it.
- * @return OK either the check or platform error code.
+ * @return OK or a check or platform error code. Hiding an active Windows modal may reactivate its owner.
  */
 tkui_sdl_status tkui_sdl_window_show(tkui_sdl_window *window, int visible)
 {
     tkui_sdl_status status = tkui_sdl_check_window(window);
+#ifdef _WIN32
+    HWND modal_owner = NULL;
+#endif
     if (status != TKUI_SDL_OK)
     {
         return status;
     }
+#ifdef _WIN32
+    if (!visible && window->handle && GetActiveWindow() == window->handle &&
+        (SDL_GetWindowFlags(window->native) & SDL_WINDOW_MODAL))
+    {
+        modal_owner = GetWindow(window->handle, GW_OWNER);
+    }
+#endif
     if (!(visible ? SDL_ShowWindow(window->native) : SDL_HideWindow(window->native)))
     {
         return TKUI_SDL_PLATFORM;
     }
     if (!visible)
     {
+#ifdef _WIN32
+        /* Win32 can leave a hidden modal as the active window after SDL re-enables the owner. */
+        HWND active = GetActiveWindow();
+        if (modal_owner && (!active || active == window->handle) && IsWindowVisible(modal_owner) &&
+            IsWindowEnabled(modal_owner) && !IsIconic(modal_owner))
+        {
+            SetActiveWindow(modal_owner);
+        }
+#endif
         tkui_sdl_cursor_release_tree(window);
     }
     return TKUI_SDL_OK;
