@@ -75,6 +75,8 @@ else()
         # The fix also applies to explicit FETCHCONTENT_SOURCE_DIR that skips PATCH_COMMAND.
         include("${CMAKE_CURRENT_LIST_DIR}/PatchSDLClipboard.cmake")
         tactik_patch_sdl_clipboard("${tactik_sdl_SOURCE_DIR}")
+        include("${CMAKE_CURRENT_LIST_DIR}/PatchSDLDialog.cmake")
+        tactik_patch_sdl_dialog("${tactik_sdl_SOURCE_DIR}")
         set(TACTIK_SDL_CLIPBOARD_SOURCE
             "${tactik_sdl_SOURCE_DIR}/src/video/windows/SDL_windowsclipboard.c")
     endif()

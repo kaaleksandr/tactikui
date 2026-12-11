@@ -10,6 +10,7 @@
 - CodeEditor refreshes only the affected accessibility text lines for consecutive edits that preserve the line count. AccessKit reuses the parent links when child IDs stay in the same order, and AT-SPI computes text notifications from the existing multiline value.
 - AT-SPI skips child-object notifications for CodeEditor text runs and locates changed UTF-8 ranges without decoding both copies of the unchanged text. External clients check line insertion, undo and Unicode change offsets.
 - Windows UI Automation converts large ASCII values to UTF-16 faster when publishing property changes from CodeEditor.
+- Initialize OLE on bundled SDL's Windows dialog worker threads before calling the native file and folder pickers.
 - Linux CI checks AT-SPI through native Wayland in Sway and verifies candidate placement in the scrolled CodeEditor after a fractional scale change. [Platform checks](docs/testing.md#linux)
 - Compact single-line controls keep painted glyphs visible when they fit within the available height. Rendering checks compare Button, EditLine, editable ComboBox and NumberBox against tall references for every built-in light and dark palette at 100%, 125% and 150%. They also cover custom styling, disabled state, high contrast and partial repaint. Both galleries have a Wayland smoke check at 200%.
 - Updated the color picker and the focus indicator. High contrast still uses a solid focus indicator with system colors.
