@@ -1,3 +1,45 @@
+--- a/src/adapter.rs
++++ b/src/adapter.rs
+@@ -11,6 +11,7 @@
+ use accesskit_consumer::{FilterResult, Node, Tree, TreeChangeHandler, TreeState};
+ use atspi_common::{InterfaceSet, Live, State};
+ use std::{
++    borrow::Cow,
+     collections::HashSet,
+     sync::{
+         atomic::{AtomicUsize, Ordering},
+@@ -35,6 +36,20 @@
+     checked_text_change: HashSet<NodeId>,
+ }
+
++/// Borrows the value when it already contains the complete multiline text.
++fn text_for_diff<'a>(node: &'a Node<'_>) -> Cow<'a, str>
++{
++    // Tactik's multiline value is the same UTF-8 published by its inline text nodes.
++    if let (Role::MultilineTextInput, Some(text)) = (node.role(), node.raw_value())
++    {
++        Cow::Borrowed(text)
++    }
++    else
++    {
++        Cow::Owned(node.document_range().text())
++    }
++}
++
+ impl<'a> AdapterChangeHandler<'a> {
+     fn new(adapter: &'a Adapter) -> Self {
+         Self {
+@@ -122,8 +137,8 @@
+             return;
+         }
+         self.checked_text_change.insert(id);
+-        let old_text = old_node.document_range().text();
+-        let new_text = new_node.document_range().text();
++        let old_text = text_for_diff(old_node);
++        let new_text = text_for_diff(new_node);
+
+         let mut old_chars = old_text.chars();
+         let mut new_chars = new_text.chars();
 --- a/src/node.rs
 +++ b/src/node.rs
 @@ -387,6 +387,10 @@

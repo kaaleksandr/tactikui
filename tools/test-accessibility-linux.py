@@ -113,8 +113,26 @@ def inspect_form(app):
     assert code.getText(0, -1) == "updated\ncode"
     assert code.setSelection(0, 8, 12)
     wait_for(lambda: code.getSelection(0) == (8, 12))
-    named("Revise first line").queryAction().doAction(0)
-    wait_for(lambda: code.getText(0, -1) == "revised\ncode")
+    text_changes = []
+
+    def on_text_change(event):
+        """@brief Records the affected range and content for editor notifications.
+        @param event Borrowed AT-SPI text change event.
+        @return None. Appends editor events in delivery order.
+        """
+        if event.source == editor:
+            text_changes.append((str(event.type), event.detail1, event.detail2, event.any_data))
+
+    pyatspi.Registry.registerEventListener(on_text_change, "object:text-changed")
+    try:
+        named("Revise first line").queryAction().doAction(0)
+        wait_for(lambda: code.getText(0, -1) == "revised\ncode" and len(text_changes) >= 2)
+        assert text_changes == [
+            ("object:text-changed:delete", 0, 5, "updat"),
+            ("object:text-changed:insert", 0, 5, "revis"),
+        ], text_changes
+    finally:
+        pyatspi.Registry.deregisterEventListener(on_text_change, "object:text-changed")
     summary.queryAction().doAction(0)
     wait_for(lambda: summary.getState().contains(pyatspi.STATE_SELECTED) and not named("Code input"))
     print("AT-SPI tab selection and multiline editor update passed", flush=True)
