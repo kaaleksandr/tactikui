@@ -32,8 +32,8 @@ input, font, and modal checks and ran both installed SDK consumers. A PowerShell
 client read and changed the UTF-8 demo's edit value and confirmed keyboard focus. The native
 file-dialog test crashed twice in `explorerframe.dll` with exception `0xc0000005`. A later
 manual run from an administrator command prompt in the same guest returned exit code 0
-with and without `--native`. The guest could not read `BUILD-INFO.txt` during that run,
-so the executable's identity and the reason for the different outcomes remain unverified.
+with and without `--native`. The executable's SHA-256 matched the candidate bundle.
+The reason for the different outcomes remains unverified.
 Complete Windows 7 runtime acceptance and Windows Pinyin on mixed-DPI displays remain pending.
 [Platform test procedures](docs/testing.md) · [IME acceptance](docs/ime-acceptance.md)
 
