@@ -339,6 +339,40 @@ static int raster_box_row_inset(const tkui_core_rect *shape, int radius, int y)
 }
 
 /**
+ * @brief Computes the opaque gradient color of a row using the full shape's coordinates.
+ * @param top First row color with the framebuffer alpha.
+ * @param bottom Last row color with the same framebuffer alpha.
+ * @param position Row offset in pixels, from zero to span.
+ * @param span Positive distance between the first and last rows in pixels, up to UINT32_MAX.
+ * @return Interpolated color with the framebuffer alpha.
+ */
+static inline uint32_t raster_gradient_row(uint32_t top,
+                                           uint32_t bottom,
+                                           uint32_t position,
+                                           uint32_t span)
+{
+    uint32_t fill = top & 0xff000000u;
+    uint32_t remaining = span - position;
+    for (int shift = 0; shift <= 16; shift += 8)
+    {
+        uint32_t first = (top >> shift) & 255u;
+        uint32_t last = (bottom >> shift) & 255u;
+        uint32_t channel;
+        /* Native-width division is enough for ordinary controls, including partial repaints. */
+        if (span <= UINT32_MAX / 255)
+        {
+            channel = (first * remaining + last * position) / span;
+        }
+        else
+        {
+            channel = (uint32_t)(((uint64_t)first * remaining + (uint64_t)last * position) / span);
+        }
+        fill |= channel << shift;
+    }
+    return fill;
+}
+
+/**
  * @brief Draws a rounded gradient fill and border in one pass over visible rows.
  * @param surface Borrowed framebuffer, never NULL. The surface supplies the output alpha.
  * @param shape Full rectangle before clipping, never NULL, with positive dimensions in pixels.
@@ -396,18 +430,8 @@ int tkui_raster_box_gradient(tkui_raster_surface *surface,
 
         if (top != bottom && height > 1)
         {
-            int shift;
-            int64_t position = (int64_t)y - shape->top;
-            int64_t span = height - 1;
-            fill = surface->alpha;
-            /* Interpolation is performed per string, not per pixel; int64_t protects scrollable geometry with
-               the full int32_t coordinate range. */
-            for (shift = 0; shift <= 16; shift += 8)
-            {
-                int64_t first = (top >> shift) & 255u;
-                int64_t last = (bottom >> shift) & 255u;
-                fill |= (uint32_t)((first * (span - position) + last * position) / span) << shift;
-            }
+            fill = raster_gradient_row(
+                top, bottom, (uint32_t)((int64_t)y - shape->top), (uint32_t)(height - 1));
         }
         solid_color = fill;
 

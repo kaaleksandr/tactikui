@@ -1,6 +1,7 @@
 /** @file tkui_sdl_app_slider_draw.c @brief Common CPU geometry, palette and caption SDL Slider. */
 #include "tkui_sdl_app_slider_internal.h"
 #include "tkui_sdl_app_sprite_internal.h"
+#include "../core/tkui_raster_internal.h"
 #include <tactik/core/tkui_raster_marks.h>
 
 /**
@@ -123,7 +124,7 @@ static void slider_ticks(tkui_raster_surface *surface,
  * @brief Draws optional slider sprites, captions, and current hover, press, and focus feedback.
  * @param surface Borrowed framebuffer from clip Slider; not NULL.
  * @param window Borrowed owner of zoom and focus; not NULL.
- * @param node A hosted Slider with ready resources; not NULL.
+ * @param node A hosted Slider with ready resources; not NULL. The active fill fits inside the track outline.
  * @param background The actual RGB background of the element.
  * @param now Monotonic milliseconds modulo 2^32.
  * @return SDL_OK or PLATFORM with incorrect geometry/resources; no public events.
@@ -223,10 +224,20 @@ tkui_sdl_status tkui_sdl_app_slider_draw(tkui_raster_surface *surface,
                                       TKUI_SPRITE_FILL,
                                       state,
                                       (unsigned)hover,
-                                      (unsigned)press) &&
-            !tkui_raster_box(surface, &active, colors.active, colors.active, thickness / 2))
+                                      (unsigned)press))
         {
-            return TKUI_SDL_PLATFORM;
+            int track_length = metrics.vertical ? metrics.track.bottom - metrics.track.top
+                                                : metrics.track.right - metrics.track.left;
+            int active_radius = tkui_raster_internal_track_interior(
+                &active,
+                &metrics.track,
+                tkui_raster_internal_min(thickness, track_length) / 2,
+                metrics.vertical);
+            if (active.right > active.left && active.bottom > active.top &&
+                !tkui_raster_box(surface, &active, colors.active, colors.active, active_radius))
+            {
+                return TKUI_SDL_PLATFORM;
+            }
         }
         if (!tkui_sdl_app_sprite_draw(surface,
                                       window,

@@ -5,7 +5,7 @@
 #include "../shared/demo_sprite_theme.h"
 
 /**
- * @brief Applies the selected skin in the current light or dark appearance.
+ * @brief Applies the selected skin and sizes its atlas preview.
  * @param view Borrowed gallery state with a built sprite page.
  * @param skin Component skin to apply.
  * @return No return value. Records errors in the gallery state.
@@ -37,6 +37,10 @@ static void demo_configure_sprite_theme(demo_view *view, demo_sprite_skin skin)
     {
         demo_remember_status(
             view, tkui_picture_box_load_memory(view->sprite_atlas, theme.atlas, theme.atlas_size));
+        demo_remember_status(
+            view,
+            tkui_picture_box_set_size_mode(view->sprite_atlas,
+                                           classic ? TKUI_PICTURE_ZOOM : TKUI_PICTURE_CENTER));
     }
     view->sprite_skin = skin;
     view->sprite_dark = dark;
@@ -81,7 +85,7 @@ static void demo_sprite_progress_event(tkui_event_utf8 *event, void *context)
 }
 
 /**
- * @brief Creates a sprite atlas preview and a set of controls that use it.
+ * @brief Creates a native-size sample atlas preview and controls to demonstrate the selected skin.
  * @param view Borrowed gallery state, which records initialization errors.
  * @param page Borrowed scroll view that owns the created controls.
  * @return No return value.
@@ -111,7 +115,7 @@ static void demo_build_sprite_page(demo_view *view, tkui_widget *page)
     demo_heading_utf8(view, page, "Sprite atlas", 22, 32);
     view->sprite_atlas = demo_layout(view, tkui_picture_box(page), TKUI_FILL, 96, 0, 0);
     demo_remember_status(view,
-                         tkui_picture_box_set_size_mode(view->sprite_atlas, TKUI_PICTURE_ZOOM));
+                         tkui_picture_box_set_size_mode(view->sprite_atlas, TKUI_PICTURE_CENTER));
     demo_remember_status(view,
                          tkui_picture_box_load_memory(
                              view->sprite_atlas, demo_sprite_atlas_bytes, demo_sprite_atlas_size));

@@ -133,6 +133,23 @@ static image_scanline image_prepare_scanline(const tkui_raster_image *image, int
 }
 
 /**
+ * @brief Interpolates two premultiplied pixels along one axis.
+ * @param first Pixel in 0xAARRGGBB format at the start of the interval.
+ * @param second Pixel in the same format at the end of the interval.
+ * @param fraction Weight of the second pixel in units of 1/256.
+ * @return Interpolated pixel with each channel rounded independently.
+ */
+static inline uint32_t image_lerp(uint32_t first, uint32_t second, unsigned fraction)
+{
+    const uint32_t mask = 0x00ff00ffu;
+    unsigned inverse = 256 - fraction;
+    uint32_t red_blue = (first & mask) * inverse + (second & mask) * fraction + 0x00800080u;
+    uint32_t alpha_green =
+        ((first >> 8) & mask) * inverse + ((second >> 8) & mask) * fraction + 0x00800080u;
+    return ((red_blue >> 8) & mask) | (alpha_green & (mask << 8));
+}
+
+/**
  * @brief Selects or interpolates a PBGRA pixel from the prepared scanline.
  * @param line Borrowed prepared source rows and vertical weight; not NULL.
  * @param x Horizontal coordinate in units of 1/256 pixels, clamped to the edges.
@@ -148,15 +165,21 @@ static inline uint32_t image_sample(const image_scanline *line, int64_t x, int64
     uint32_t top_left, top_right, bottom_left, bottom_right, result = 0;
 
     top_left = line->top[column];
-    /* Integer coordinates, including pressed edges, do not require neighbors and interpolation. */
-    if (!fraction_x && !fraction_y)
+    if (!fraction_y)
     {
-        return top_left;
+        return fraction_x ? image_lerp(top_left, line->top[column + 1], fraction_x) : top_left;
     }
-    /* A fractional coordinate always has a right neighbor inside the clamped source. */
-    top_right = line->top[column + (fraction_x != 0)];
     bottom_left = line->bottom[column];
-    bottom_right = line->bottom[column + (fraction_x != 0)];
+    if (!fraction_x)
+    {
+        return image_lerp(top_left, bottom_left, fraction_y);
+    }
+    top_right = line->top[column + 1];
+    bottom_right = line->bottom[column + 1];
+    if (top_left == top_right && bottom_left == bottom_right)
+    {
+        return image_lerp(top_left, bottom_left, fraction_y);
+    }
     for (shift = 0; shift <= 24; shift += 8)
     {
         unsigned top = ((top_left >> shift) & 255) * (256 - fraction_x) +
@@ -282,9 +305,22 @@ static inline uint32_t image_composite(
     {
         return (background & 0xffffffu) | alpha;
     }
-    if (enabled && coverage == 16 && (pixel >> 24) == 255)
+    if (enabled && coverage == RASTER_AA_SAMPLE_COUNT)
     {
-        return (pixel & 0xffffffu) | alpha;
+        unsigned inverse = 255 - (pixel >> 24);
+        if (!inverse)
+        {
+            return (pixel & 0xffffffu) | alpha;
+        }
+        /* With full coverage the source term is already integral. Round only the
+           remaining background contribution; retain the clamp for external callers. */
+        for (shift = 0; shift <= 16; shift += 8)
+        {
+            unsigned base = ((background >> shift) & 255) * inverse + 128;
+            unsigned blended = ((pixel >> shift) & 255) + ((base + (base >> 8)) >> 8);
+            result |= (uint32_t)(blended < 255 ? blended : 255) << shift;
+        }
+        return result;
     }
     amount = (unsigned)coverage * (enabled ? 255 : 128);
     pixel_alpha = (pixel >> 24) * amount;

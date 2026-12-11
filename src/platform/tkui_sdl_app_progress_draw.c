@@ -68,6 +68,16 @@ static tkui_sdl_status progress_draw_text(tkui_raster_surface *surface,
     int right = tkui_raster_internal_min(surface->clip.right, track->right);
     int top = tkui_raster_internal_max(surface->clip.top, track->top);
     int bottom = tkui_raster_internal_min(surface->clip.bottom, track->bottom);
+    if (colors->on_track == colors->on_fill || active->left >= active->right ||
+        active->top >= active->bottom || active->right <= left || active->left >= right ||
+        active->bottom <= top || active->top >= bottom)
+    {
+        tkui_raster_surface clipped = *surface;
+        clipped.clip = (tkui_core_rect){ left, top, right, bottom };
+        return tkui_caption_view_draw(view, &clipped, colors->on_track) == TKUI_OK
+                   ? TKUI_SDL_OK
+                   : TKUI_SDL_PLATFORM;
+    }
     for (y = top; y < bottom; ++y)
     {
         int x = left;
@@ -119,33 +129,45 @@ static tkui_sdl_status progress_draw_sprite_text(tkui_raster_surface *surface,
     int right = tkui_raster_internal_min(surface->clip.right, track->right);
     int top = tkui_raster_internal_max(surface->clip.top, track->top);
     int bottom = tkui_raster_internal_min(surface->clip.bottom, track->bottom);
-    for (int y = top; y < bottom; ++y)
+    for (int y = top; y < bottom && left < right; ++y)
     {
         const uint32_t *pixels = surface->pixels + (size_t)y * surface->stride_pixels;
         tkui_raster_surface row = *surface;
+        uint32_t previous = pixels[left];
+        tkui_color color = tkui_core_contrast_color(theme, 0, preferred, previous, 4.5);
+        row.clip.left = left;
         row.clip.top = y;
         row.clip.bottom = y + 1;
-        for (int x = left; x < right;)
+        for (int x = left + 1; x < right; ++x)
         {
-            tkui_color color = tkui_core_contrast_color(theme, 0, preferred, pixels[x], 4.5);
-            row.clip.left = x++;
-            while (x < right &&
-                   tkui_core_contrast_color(theme, 0, preferred, pixels[x], 4.5) == color)
+            if (previous == pixels[x])
             {
-                ++x;
+                continue;
             }
-            row.clip.right = x;
-            if (tkui_caption_view_draw(view, &row, color) != TKUI_OK)
+            previous = pixels[x];
+            tkui_color next = tkui_core_contrast_color(theme, 0, preferred, previous, 4.5);
+            if (next != color)
             {
-                return TKUI_SDL_PLATFORM;
+                row.clip.right = x;
+                if (tkui_caption_view_draw(view, &row, color) != TKUI_OK)
+                {
+                    return TKUI_SDL_PLATFORM;
+                }
+                row.clip.left = x;
+                color = next;
             }
+        }
+        row.clip.right = right;
+        if (tkui_caption_view_draw(view, &row, color) != TKUI_OK)
+        {
+            return TKUI_SDL_PLATFORM;
         }
     }
     return TKUI_SDL_OK;
 }
 
 /**
- * @brief Draws the recessed or sprite track and nonempty fill segment, then draws the caption.
+ * @brief Draws the outlined or sprite track, the active fill and the caption.
  * @param surface Borrowed framebuffer with active clip; not NULL.
  * @param window Borrowed live window; not NULL, resources retained by SDK guard.
  * @param node A placed ProgressBar with a committed caption; not NULL.
@@ -202,10 +224,20 @@ tkui_sdl_status tkui_sdl_app_progress_draw(tkui_raster_surface *surface,
     fill_sprite = placement.active.left < placement.active.right &&
                   tkui_sdl_app_sprite_draw(
                       surface, window, node, &placement.active, TKUI_SPRITE_FILL, state, 0, 0);
-    if (placement.active.left < placement.active.right && !fill_sprite &&
-        !tkui_raster_box(surface, &placement.active, colors.fill, colors.fill, placement.radius))
+    radius = placement.radius;
+    if (!fill_sprite && placement.active.left < placement.active.right)
     {
-        return TKUI_SDL_PLATFORM;
+        radius = tkui_raster_internal_track_interior(
+            &placement.active,
+            &placement.track,
+            tkui_raster_internal_min(radius, (placement.track.right - placement.track.left) / 2),
+            0);
+        if (placement.active.left < placement.active.right &&
+            placement.active.top < placement.active.bottom &&
+            !tkui_raster_box(surface, &placement.active, colors.fill, colors.fill, radius))
+        {
+            return TKUI_SDL_PLATFORM;
+        }
     }
     if (!node->state.progress.show_text)
     {
@@ -216,8 +248,6 @@ tkui_sdl_status tkui_sdl_app_progress_draw(tkui_raster_surface *surface,
         return progress_draw_sprite_text(
             surface, progress->caption->view, &placement.track, theme, colors.on_track);
     }
-    radius = tkui_raster_internal_min(placement.radius,
-                                      (placement.active.right - placement.active.left) / 2);
     return progress_draw_text(
         surface, progress->caption->view, &placement.track, &placement.active, radius, &colors);
 }

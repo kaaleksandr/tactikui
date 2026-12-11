@@ -291,7 +291,7 @@ static void render_idle(scene *value)
 }
 
 /**
- * @brief Checks the actual fill of the runner in light/dark presets, style, disabled and HC.
+ * @brief Checks the knob and the active track outline in light and dark presets and custom styles.
  * @param value Borrowed live visible scene; not NULL.
  * @return Returns nothing; restores the empty style, enabled, and normal theme.
  * @note Normalizes the hover after real mouse movement before checking normal colors.
@@ -341,6 +341,15 @@ static void rendering(scene *value)
                     x = (metrics.knob.left + metrics.knob.right) / 2;
                     y = (metrics.knob.top + metrics.knob.bottom) / 2;
                     CHECK(actual && (actual[(size_t)y * stride + x] & 0xffffff) == expected);
+                    if (actual && metrics.center - metrics.track.left > metrics.diameter)
+                    {
+                        /* Sample the straight outline before the knob and away from the cap. */
+                        x = metrics.track.left + (metrics.center - metrics.track.left) / 2;
+                        y = metrics.track.top;
+                        expected = custom ? style.border
+                                          : value->app->state.effective_theme.control_border;
+                        CHECK((actual[(size_t)y * stride + x] & 0xffffff) == expected);
+                    }
                     free(actual);
                 }
             }

@@ -25,7 +25,7 @@ struct sprite_theme_page
     bool dark = false;
 
     /**
-     * @brief Applies the selected skin in the current light or dark appearance.
+     * @brief Applies the selected skin and sizes its atlas preview.
      * @param ui Borrowed gallery workspace, which records any errors.
      * @param next_skin Component skin to apply.
      * @return No return value.
@@ -52,6 +52,7 @@ struct sprite_theme_page
         if (classic != (skin == sprite_skin::classic) || next_dark != dark)
         {
             ui.check(atlas.load_memory(theme.atlas, theme.atlas_size));
+            ui.check(atlas.size_mode(classic ? TKUI_PICTURE_ZOOM : TKUI_PICTURE_CENTER));
         }
         skin = next_skin;
         dark = next_dark;
@@ -67,7 +68,7 @@ struct sprite_theme_page
     }
 
     /**
-     * @brief Builds the image atlas preview and a set of controls that use it.
+     * @brief Builds a native-size sample atlas preview and controls for the selected skin.
      * @param page Borrowed scroll view that owns the created controls.
      * @param ui Borrowed gallery workspace, which records initialization errors.
      * @return No return value.
@@ -107,7 +108,7 @@ struct sprite_theme_page
         atlas = page.picture_box()
                     .fill_width()
                     .height(96)
-                    .size_mode(TKUI_PICTURE_ZOOM)
+                    .size_mode(TKUI_PICTURE_CENTER)
                     .load_memory(demo_sprite_atlas_bytes, demo_sprite_atlas_size);
         ui.check(atlas);
 

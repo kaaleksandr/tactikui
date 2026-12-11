@@ -376,7 +376,7 @@ static void typography(scene *value)
 }
 
 /**
- * @brief Match two-color text with independent monochrome images on rounded edges.
+ * @brief Matches two-color text against monochrome images at the inset fill's rounded edges.
  * @param value Visible scene; not NULL, animation stopped for accurate frame comparison.
  * @return Returns nothing; checks AA blending and actual intersection of glyphs with arcs.
  */
@@ -422,8 +422,13 @@ static void rounded_text(scene *value)
         input.maximum = 100;
         input.phase = phase;
         CHECK(tkui_core_progress_layout(&input, &placement));
-        radius = tkui_raster_internal_min(placement.radius,
-                                          (placement.active.right - placement.active.left) / 2);
+        ++placement.active.top;
+        --placement.active.bottom;
+        placement.active.left =
+            tkui_raster_internal_max(placement.active.left, placement.track.left + 1);
+        placement.active.right =
+            tkui_raster_internal_min(placement.active.right, placement.track.right - 1);
+        radius = placement.radius - 1;
         if (automatic && black && white)
         {
             for (y = placement.track.top; y < placement.track.bottom; ++y)
@@ -458,7 +463,7 @@ static void rounded_text(scene *value)
 }
 
 /**
- * @brief Checks the actual track/fill color in all presets, disabled and high contrast.
+ * @brief Checks the visible track, fill and outline in all presets, disabled and high contrast.
  * @param value The visible scene of the UI thread; not NULL.
  * @return Returns nothing; snapshots are deleted, bandwidth is available again.
  */
@@ -503,6 +508,10 @@ static void palettes(scene *value)
                     {
                         CHECK((snapshot[(size_t)y * width + left] & 0xffffff) == colors.fill);
                         CHECK((snapshot[(size_t)y * width + right] & 0xffffff) == colors.track);
+                        CHECK((snapshot[(size_t)track.top * width + left] & 0xffffff) ==
+                              colors.border);
+                        CHECK((snapshot[(size_t)(track.bottom - 1) * width + left] & 0xffffff) ==
+                              colors.border);
                     }
                     free(snapshot);
                 }

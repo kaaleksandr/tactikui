@@ -61,6 +61,48 @@ static inline int tkui_raster_internal_clamp(int value, int low, int high)
 }
 
 /**
+ * @brief Fits an active capsule inside a track's one-pixel outline.
+ * @param active Borrowed active rectangle in physical pixels, updated in place, never NULL.
+ * @param track Borrowed full track in physical pixels with positive dimensions, never NULL.
+ * @param radius Track radius in physical pixels, clamped to half its smaller side.
+ * @param vertical Nonzero for a track whose active length is vertical.
+ * @return Active radius in pixels. The active rectangle may be empty on a very thin track.
+ */
+static inline int tkui_raster_internal_track_interior(tkui_core_rect *active,
+                                                      const tkui_core_rect *track,
+                                                      int radius,
+                                                      int vertical)
+{
+    active->left = tkui_raster_internal_max(active->left, track->left + 1);
+    active->top = tkui_raster_internal_max(active->top, track->top + 1);
+    active->right = tkui_raster_internal_min(active->right, track->right - 1);
+    active->bottom = tkui_raster_internal_min(active->bottom, track->bottom - 1);
+    active->right = tkui_raster_internal_max(active->left, active->right);
+    active->bottom = tkui_raster_internal_max(active->top, active->bottom);
+    int width = active->right - active->left, height = active->bottom - active->top;
+    int length = vertical ? height : width;
+    int thickness = vertical ? width : height;
+    int inner_radius = tkui_raster_internal_max(0, radius - 1);
+    int active_radius = tkui_raster_internal_min(inner_radius, length / 2);
+
+    /* A short cap stays centered in the rounded track as its radius contracts. */
+    int inset = thickness > 0
+                    ? tkui_raster_internal_min(inner_radius - active_radius, (thickness - 1) / 2)
+                    : 0;
+    if (vertical)
+    {
+        active->left += inset;
+        active->right -= inset;
+    }
+    else
+    {
+        active->top += inset;
+        active->bottom -= inset;
+    }
+    return tkui_raster_internal_min(active_radius, (thickness - inset * 2) / 2);
+}
+
+/**
  * @brief Calculates the square of the distance of the bounded coordinates without overflow.
  * @param x Horizontal offset in subpoints; modulus not greater than 1048576.
  * @param y Vertical offset in subpoints; module not greater than 1048576.
