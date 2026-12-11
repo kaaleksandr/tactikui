@@ -123,6 +123,7 @@ def check_form(uia, executable):
             raise ValueError("Incorrect slider range.")
         slider.SetValue(7)
         wait(lambda: slider.CurrentValue == 7, "slider value")
+        check_virtual_table(uia, window)
         if uia.named(window, "City").CurrentControlType != api.UIA_HeaderItemControlTypeId:
             raise ValueError("Missing table header.")
         row = uia.pattern(uia.named(window, "Rome"), "SelectionItem")
@@ -193,6 +194,27 @@ def check_form(uia, executable):
         finally:
             uia.client.RemoveFocusChangedEventHandler(handler)
         print(f"UIA PID {process.pid}, form controls, selection, events and modal focus passed.")
+
+
+def check_virtual_table(uia, window):
+    """Select a visible virtual row and verify that UIA keeps its identity after reordering."""
+    walker = uia.client.ControlViewWalker
+    paris = wait(lambda: uia.named(window, "Virtual Paris"), "virtual Paris row")
+    rome = wait(lambda: uia.named(window, "Virtual Rome"), "virtual Rome row")
+    selection = uia.pattern(rome, "SelectionItem")
+    selection.Select()
+    wait(lambda: selection.CurrentIsSelected, "virtual row selection")
+    assert walker.GetNextSiblingElement(paris).CurrentName == "Virtual Rome"
+    uia.pattern(uia.named(window, "Reorder virtual rows"), "Invoke").Invoke()
+
+    def reordered():
+        """Report when Virtual Paris follows the same Virtual Rome element."""
+        sibling = walker.GetNextSiblingElement(rome)
+        return sibling and sibling.CurrentName == "Virtual Paris"
+
+    wait(reordered, "virtual row reorder")
+    assert selection.CurrentIsSelected
+    assert uia.client.CompareElements(rome, uia.named(window, "Virtual Rome"))
 
 
 def main():

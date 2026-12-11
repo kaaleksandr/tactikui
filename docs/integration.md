@@ -135,6 +135,10 @@ Attach a `tkui_list_view_data_source_utf8` with `tkui_list_view_set_data_source_
 
 Update the backing model on the UI thread. Call `tkui_list_view_refresh_data` after a change to row count or ordering, or use `tkui_list_view_invalidate_rows` after changing the displayed text of existing rows. The C gallery's Data Source page demonstrates stable IDs, filtering and targeted invalidation with calculated rows. [Data Source example](../examples/gallery_c/demo_list_source_view.h) · [UTF-8 callback contracts](../include/tactik/tkui_utf8_types.h)
 
+The accessibility provider reports the total row count and exposes the visible rows. Each row
+uses the first logical cell as its name. Rows that remain visible retain their accessible
+identity when reordered. Screen readers can select a visible row through its source ID.
+
 ![The Data Source page displaying virtual rows and its model controls](media/data-source-light.png)
 
 ## Dialogs and accessible forms

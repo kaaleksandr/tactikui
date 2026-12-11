@@ -19,6 +19,15 @@ typedef struct source_view_context
 } source_view_context;
 
 /**
+ * @brief Reads the identity of a visible row under source and lifetime guards.
+ * @param context Borrowed source_view_context, not NULL.
+ * @param row Zero-based index of an existing row.
+ * @param id Required output; zero if an internal text-only source has no identity callback.
+ * @return OK or an argument error if the callback closed the widget.
+ */
+static tkui_status source_view_row_id(void *context, int row, tkui_list_view_item_id *id);
+
+/**
  * @brief Calls a text callback with the user API enabled and the tree retained.
  * @param node The host under the dispatch guard and source_busy, not NULL.
  * @param row Verified absolute index.
@@ -147,6 +156,7 @@ tkui_status tkui_sdl_app_list_source_view(tkui_widget *node,
     source.context = &context;
     source.count = node->list->source_count;
     source.cell = source_cell;
+    source.row_id = source_view_row_id;
     configured = *options;
     configured.source = &source;
     ++node->state.list.source_busy;
@@ -369,6 +379,26 @@ static tkui_status source_id(void *context, int index, tkui_list_view_item_id *i
 }
 
 /**
+ * @brief Reads the row ID when preparing the renderer's visible range.
+ * @param context Borrowed source_view_context, not NULL.
+ * @param row Zero-based index of an existing row.
+ * @param id Required output, zero for an internal text-only source.
+ * @return OK or an argument error if the callback closed the widget.
+ */
+static tkui_status source_view_row_id(void *context, int row, tkui_list_view_item_id *id)
+{
+    source_view_context *view = context;
+    const tkui_sdl_app_list *list = view->node->list;
+    source_index_context read = { view->node, list };
+    if (list->source_is_wide ? list->source_wide.get_id != NULL : list->source.get_id != NULL)
+    {
+        return source_id(&read, row, id);
+    }
+    *id = 0;
+    return TKUI_OK;
+}
+
+/**
  * @brief Looks for the index of the stable candidate ID without publishing it to the widget.
  * @param context Borrowed source_index_context, not NULL.
  * @param id Non-zero ID.
@@ -439,7 +469,7 @@ tkui_status tkui_sdl_app_list_scroll_view(tkui_widget *node, tkui_window *window
 {
     tkui_sdl_app_list *list = node->list;
     source_view_context context = { node, NULL };
-    tkui_sdl_list_source rows = { &context, list->source_count, source_cell };
+    tkui_sdl_list_source rows = { &context, list->source_count, source_cell, source_view_row_id };
     source_index_context ids = { node, list };
     tkui_list_source_index index = { &ids, list->source_count, source_id, source_find };
     tkui_list_view_item_id id = 0;
@@ -927,6 +957,9 @@ static tkui_status source_apply(tkui_widget *node,
             {
                 /* Replacing the source destroys the previous virtual strings. */
                 tkui_sdl_app_list_semantic_commit(node->list, 3, 0, NULL);
+                tkui_free(node->list->semantic_source_rows);
+                node->list->semantic_source_rows = NULL;
+                node->list->semantic_source_count = 0;
             }
             tkui_free(previous.source_selected);
             candidate.source_selected = NULL;

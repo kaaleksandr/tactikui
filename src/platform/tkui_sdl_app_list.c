@@ -84,6 +84,7 @@ tkui_status tkui_sdl_app_list_destroy(tkui_sdl_app_list *list)
         tkui_core_list_model_dispose(&list->model);
         tkui_free(list->semantic_rows);
         tkui_free(list->semantic_columns);
+        tkui_free(list->semantic_source_rows);
         tkui_free(list->source_selected);
         tkui_free(list->edit_original);
         tkui_free(list);

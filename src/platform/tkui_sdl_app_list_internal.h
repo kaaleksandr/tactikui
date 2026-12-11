@@ -23,12 +23,21 @@ enum
  */
 int tkui_sdl_app_list_resize_cursor(const tkui_widget *node, const tkui_window *window);
 
+/** @brief Maps a visible source row to its application-local accessibility node. */
+typedef struct tkui_sdl_list_semantic_row
+{
+    tkui_list_view_item_id source_id;
+    uint64_t semantic_id;
+} tkui_sdl_list_semantic_row;
+
 /** @brief The model belongs to the node; pending is published only after a successful layout. */
 typedef struct tkui_sdl_app_list
 {
     tkui_list_model model;
     uint64_t *semantic_rows, *semantic_columns; /**< Lazy stable virtual host IDs. */
     int semantic_row_count, semantic_column_count;
+    tkui_sdl_list_semantic_row *semantic_source_rows; /**< Only the latest published viewport. */
+    int semantic_source_count;
     tkui_list_view_data_source_utf8 source; /**< Copy callbacks; context remains borrowed. */
     tkui_list_view_data_source
         source_wide; /**< Alternative classic source, without context ownership. */

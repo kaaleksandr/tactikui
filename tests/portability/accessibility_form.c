@@ -1,5 +1,6 @@
 /** @file accessibility_form.c @brief Form for external system client UIA or AT-SPI. */
 #include <tactik/tui.h>
+#include <limits.h>
 #include <wchar.h>
 
 /** @brief Borrowing windows and table live until the application exits the cycle. */
@@ -8,17 +9,80 @@ typedef struct form_state
     tkui_window *owner;
     tkui_window *dialog;
     tkui_widget *table;
+    tkui_widget *virtual_table;
     tkui_widget *edit;
     tkui_widget *open;
     tkui_widget *remove;
+    tkui_widget *reorder;
     tkui_widget *accept;
+    int reversed;
 } form_state;
+
+/**
+ * @brief Reports a source size far larger than the visible table.
+ * @param context Borrowed form, unused.
+ * @return INT_MAX rows without allocating a row model.
+ */
+static int virtual_count(void *context)
+{
+    (void)context;
+    return INT_MAX;
+}
+
+/**
+ * @brief Maps a visible index to an identity preserved by reordering the first two rows.
+ * @param index Zero-based source index.
+ * @param context Borrowed form, not NULL.
+ * @return Nonzero stable source identity.
+ */
+static tkui_list_view_item_id virtual_id(int index, void *context)
+{
+    const form_state *form = context;
+    return (tkui_list_view_item_id)(form->reversed && index < 2 ? 1 - index : index) + 1;
+}
+
+/**
+ * @brief Resolves a source row ID after reordering.
+ * @param id Stable source identity.
+ * @param context Borrowed form, not NULL.
+ * @return Zero-based current index or -1 for an unknown ID.
+ */
+static int virtual_find(tkui_list_view_item_id id, void *context)
+{
+    const form_state *form = context;
+    if (!id || id > INT_MAX)
+    {
+        return -1;
+    }
+    return form->reversed && id <= 2 ? 2 - (int)id : (int)(id - 1);
+}
+
+/**
+ * @brief Supplies names for the virtual rows used by the native accessibility client.
+ * @param index Zero-based source index.
+ * @param column Zero-based column, unused in the one-column fixture.
+ * @param context Borrowed form, not NULL.
+ * @return Borrowed static wide cell text.
+ */
+static const wchar_t *virtual_text(int index, int column, void *context)
+{
+    (void)column;
+    switch (virtual_id(index, context))
+    {
+        case 1:
+            return L"Virtual Paris";
+        case 2:
+            return L"Virtual Rome";
+        default:
+            return L"Virtual row";
+    }
+}
 
 /**
  * @brief Executes a command that the system client has activated through the platform adapter.
  * @param event The borrowed button event, not NULL.
  * @param context Borrowed form of UI thread, not NULL.
- * @return Returns nothing, opens a dialog, closes it, or deletes the first line.
+ * @return No return value. Updates the dialog or one of the tables.
  */
 static void handle_command(tkui_event *event, void *context)
 {
@@ -44,6 +108,12 @@ static void handle_command(tkui_event *event, void *context)
     {
         tkui_list_view_remove_item(form->table, 0);
     }
+    else if (event->source == form->reorder)
+    {
+        form->reversed = !form->reversed;
+        tkui_list_view_refresh_data(form->virtual_table);
+        tkui_list_view_ensure_visible(form->virtual_table, 0);
+    }
     else
     {
         tkui_window_set_dialog_result(form->dialog, TKUI_DIALOG_OK);
@@ -57,6 +127,9 @@ static void handle_command(tkui_event *event, void *context)
 int main(void)
 {
     form_state form = { 0 };
+    const tkui_list_view_data_source source = { &form,        virtual_count, virtual_id,
+                                                virtual_find, virtual_text,  NULL,
+                                                NULL,         NULL };
     tkui_app *app = tkui_app_create();
     tkui_widget *root;
     tkui_widget *label;
@@ -71,7 +144,7 @@ int main(void)
     {
         return result;
     }
-    form.owner = tkui_window_create(app, L"Accessibility form", 480, 600);
+    form.owner = tkui_window_create(app, L"Accessibility form", 480, 700);
     form.dialog = tkui_window_create(app, L"Confirmation", 240, 150);
     if (form.owner && form.dialog)
     {
@@ -85,11 +158,14 @@ int main(void)
         slider = tkui_slider(root, 4);
         form.table = tkui_list_view(root);
         form.remove = tkui_button(root, L"Remove");
+        form.virtual_table = tkui_list_view(root);
+        form.reorder = tkui_button(root, L"Reorder virtual rows");
         form.open = tkui_button(root, L"Open");
         form.accept = tkui_button(tkui_window_root(form.dialog), L"Accept");
         layout.height = 120;
         if (label && edit && first && second && slider && toggle && form.table && form.remove &&
-            form.open && form.accept && tkui_set_labelled_by(edit, label) == TKUI_OK &&
+            form.virtual_table && form.reorder && form.open && form.accept &&
+            tkui_set_labelled_by(edit, label) == TKUI_OK &&
             tkui_set_validation_error(edit, L"Check the name") == TKUI_OK &&
             tkui_edit_line_set_selection(edit, 1, 2) == TKUI_OK &&
             tkui_radio_button_set_group(first, 1) == TKUI_OK &&
@@ -99,11 +175,17 @@ int main(void)
             tkui_list_view_set_view(form.table, TKUI_LIST_VIEW_DETAILS) == TKUI_OK &&
             tkui_list_view_add_column(form.table, L"City", 160, TKUI_TEXT_LEFT) == TKUI_OK &&
             tkui_list_view_add_item(form.table, L"Paris", NULL) == TKUI_OK &&
-            tkui_list_view_add_item(form.table, L"Rome", NULL) == TKUI_OK)
+            tkui_list_view_add_item(form.table, L"Rome", NULL) == TKUI_OK &&
+            tkui_set_layout(form.virtual_table, &layout) == TKUI_OK &&
+            tkui_list_view_set_view(form.virtual_table, TKUI_LIST_VIEW_DETAILS) == TKUI_OK &&
+            tkui_list_view_add_column(form.virtual_table, L"Virtual city", 160, TKUI_TEXT_LEFT) ==
+                TKUI_OK &&
+            tkui_list_view_set_data_source(form.virtual_table, &source) == TKUI_OK)
         {
             tkui_set_checked(first, 1);
             tkui_on_event(form.open, handle_command, &form, NULL);
             tkui_on_event(form.remove, handle_command, &form, NULL);
+            tkui_on_event(form.reorder, handle_command, &form, NULL);
             tkui_on_event(form.accept, handle_command, &form, NULL);
             tkui_window_show(form.owner);
             result = tkui_app_run(app);

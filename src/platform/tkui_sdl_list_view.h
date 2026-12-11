@@ -17,12 +17,22 @@
 typedef tkui_status (*tkui_sdl_list_cell_fn)(
     void *context, int row, int column, const char **text, int *selected);
 
+/**
+ * @brief Looks up a visible virtual row's identity while preparing its cells.
+ * @param context Borrowed source context.
+ * @param row Zero-based row within the source.
+ * @param id Required output; zero means the row has no accessible identity.
+ * @return OK or a source error that cancels snapshot preparation.
+ */
+typedef tkui_status (*tkui_sdl_list_row_id_fn)(void *context, int row, tkui_list_view_item_id *id);
+
 /** @brief Unchangeable borrowed source for the time of create; no calls after return. */
 typedef struct tkui_sdl_list_source
 {
     void *context;
     int count; /**< A non-negative number of rows; no string array required. */
     tkui_sdl_list_cell_fn cell;
+    tkui_sdl_list_row_id_fn row_id; /**< Optional stable ID for the visible row. */
 } tkui_sdl_list_source;
 
 /** @brief Required theme/style, other pointers are borrowed only at create time. */
@@ -62,6 +72,20 @@ typedef tkui_status (*tkui_sdl_list_commit_fn)(void *context);
  * @return Returns nothing; model and source callbacks are not read.
  */
 void tkui_sdl_list_view_visible_rows(const tkui_sdl_list_view *view, int *first, int *end);
+
+/**
+ * @brief Reads virtual row data from the published viewport without calling the source.
+ * @param view Borrowed snapshot or NULL.
+ * @param row Zero-based absolute row index.
+ * @param id Required output; zero if the row has no accessible identity.
+ * @param selected Required output; nonzero when the row is selected.
+ * @return Borrowed UTF-8 from the first logical cell until the next view change, or NULL
+ *     when the row is outside the virtual snapshot.
+ */
+const char *tkui_sdl_list_view_virtual_row(const tkui_sdl_list_view *view,
+                                           int row,
+                                           tkui_list_view_item_id *id,
+                                           int *selected);
 
 /** @brief Hit testing result: row/column -1 out of data, header distinguishes header. */
 typedef struct tkui_sdl_list_hit

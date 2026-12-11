@@ -1091,7 +1091,7 @@ static void virtual_rows(const char *path)
     tkui_sdl_list_view_options config = options(&theme, &style, path);
     tkui_list_model model = { 0 };
     virtual_fixture fixture = { 0 };
-    tkui_sdl_list_source source = { &fixture, INT_MAX, virtual_cell };
+    tkui_sdl_list_source source = { &fixture, INT_MAX, virtual_cell, NULL };
     tkui_sdl_list_view *view = NULL, *previous = NULL, *reference = NULL;
     tkui_sdl_list_hit hit;
     tkui_list_layout layout;

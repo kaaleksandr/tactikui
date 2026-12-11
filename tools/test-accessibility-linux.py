@@ -77,6 +77,13 @@ def inspect_form(app):
     slider.currentValue = 7
     wait_for(lambda: slider.currentValue == 7)
     print("AT-SPI toggle, radio group and range passed", flush=True)
+    virtual_paris, virtual_rome = named("Virtual Paris"), named("Virtual Rome")
+    assert virtual_paris.getIndexInParent() < virtual_rome.getIndexInParent()
+    virtual_rome.queryAction().doAction(0)
+    wait_for(lambda: virtual_rome.getState().contains(pyatspi.STATE_SELECTED))
+    named("Reorder virtual rows").queryAction().doAction(0)
+    wait_for(lambda: virtual_rome.getIndexInParent() < virtual_paris.getIndexInParent())
+    assert virtual_rome.getState().contains(pyatspi.STATE_SELECTED)
     assert named("City").getRole() in (pyatspi.ROLE_COLUMN_HEADER, pyatspi.ROLE_TABLE_COLUMN_HEADER)
     row = named("Rome")
     row.queryAction().doAction(0)

@@ -17,9 +17,10 @@ typedef struct list_cell
     int visible, prepared, next_visible;
 } list_cell;
 
-/** @brief Mark and line transitions; source data is not saved. */
+/** @brief Mark, line transitions and the identity of a virtual row. */
 typedef struct list_row
 {
+    tkui_list_view_item_id id;
     int selected;
     tkui_motion_channel hover, press;
 } list_row;
@@ -611,6 +612,14 @@ static tkui_status read_source_rows(tkui_sdl_list_view *view,
             view->rows[index] = previous->rows[old];
             continue;
         }
+        if (source->row_id)
+        {
+            tkui_status status = source->row_id(source->context, row, &view->rows[index].id);
+            if (status != TKUI_OK)
+            {
+                return status;
+            }
+        }
         for (column = 0; column < view->cell_columns; ++column)
         {
             int selected = 0, measured = 0;
@@ -633,6 +642,32 @@ static tkui_status read_source_rows(tkui_sdl_list_view *view,
         }
     }
     return TKUI_OK;
+}
+
+/**
+ * @brief Reads the first cell and selection of a cached virtual row.
+ * @param view Borrowed list snapshot, or NULL.
+ * @param row Zero-based absolute row index.
+ * @param id Required stable source ID output, or zero when absent.
+ * @param selected Required selection output, or zero when absent.
+ * @return Borrowed UTF-8 until the view changes, or NULL outside the cached virtual range.
+ */
+const char *tkui_sdl_list_view_virtual_row(const tkui_sdl_list_view *view,
+                                           int row,
+                                           tkui_list_view_item_id *id,
+                                           int *selected)
+{
+    *id = 0;
+    *selected = 0;
+    if (!view || !view->virtual_rows || row < view->first_row ||
+        row - view->first_row >= view->stored_rows)
+    {
+        return NULL;
+    }
+    row -= view->first_row;
+    *id = view->rows[row].id;
+    *selected = view->rows[row].selected;
+    return tkui_label_model_text(view->cells[(size_t)row * view->cell_columns].model);
 }
 
 /**
