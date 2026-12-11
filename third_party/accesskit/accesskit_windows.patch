@@ -1,9 +1,9 @@
 --- a/src/node.rs
 +++ b/src/node.rs
 @@ -31,7 +31,7 @@
- 
+
  const RUNTIME_ID_SIZE: usize = 3;
- 
+
 -fn runtime_id_from_node_id(id: NodeId) -> [i32; RUNTIME_ID_SIZE] {
 +pub(crate) fn runtime_id_from_node_id(id: NodeId) -> [i32; RUNTIME_ID_SIZE] {
      static_assertions::assert_eq_size!(NodeIdContent, u64);
@@ -20,25 +20,21 @@
              Role::Table => UIA_TableControlTypeId,
 @@ -267,7 +267,8 @@
      }
- 
+
      fn placeholder(&self) -> Option<String> {
 -        self.0.placeholder()
 +        // The error message is also available in UI Automation Windows 7.
 +        self.0.description().or_else(|| self.0.placeholder())
      }
- 
+
      fn is_content_element(&self) -> bool {
-@@ -326,3 +327,17 @@
+@@ -325,6 +326,15 @@
+
      fn is_invoke_pattern_supported(&self) -> bool {
          self.0.is_invocable()
 +    }
 +
-+    /// Provides native UI Automation for expanded and collapsed branches.
-+    fn is_expand_collapse_pattern_supported(&self) -> bool {
-+        self.0.supports_expand_collapse()
-+    }
-+
-+    /// Returns the current state from the active semantic tree.
++    /// Returns the published expansion state of this branch.
 +    fn expand_collapse_state(&self) -> ExpandCollapseState {
 +        match self.0.is_expanded() {
 +            Some(true) => ExpandCollapseState_Expanded,
@@ -46,7 +42,9 @@
 +            None => ExpandCollapseState_LeafNode,
 +        }
      }
-@@ -376,7 +391,8 @@
+
+     fn is_value_pattern_supported(&self) -> bool {
+@@ -376,7 +386,8 @@
              }
              // https://www.w3.org/TR/wai-aria-1.1/#aria-selected
              // SelectionItem.IsSelected is exposed when aria-select is True or False.
@@ -56,16 +54,71 @@
              | Role::ListItem
              | Role::MenuListOption
              | Role::Tab
-@@ -464,6 +480,7 @@
-     IRawElementProviderFragmentRoot,
-     IToggleProvider,
-     IInvokeProvider,
-+    IExpandCollapseProvider,
-     IValueProvider,
-     IRangeValueProvider,
-     ISelectionItemProvider,
-@@ -625,6 +642,15 @@
- 
+@@ -410,6 +421,15 @@
+     ) {
+         self.enqueue_simple_property_changes(queue, element, old);
+         self.enqueue_pattern_property_changes(queue, element, old);
++        if self.0.is_expanded() != old.0.is_expanded() {
++            self.enqueue_property_change(
++                queue,
++                element,
++                UIA_ExpandCollapseExpandCollapseStatePropertyId,
++                old.expand_collapse_state().0.into(),
++                self.expand_collapse_state().0.into(),
++            );
++        }
+         self.enqueue_property_implied_events(queue, element, old);
+     }
+
+@@ -614,17 +634,62 @@
+ }
+
+ #[allow(non_snake_case)]
++/// Exposes expansion separately from the platform node's existing COM interfaces.
++#[implement(IExpandCollapseProvider)]
++struct ExpandCollapseProvider {
++    node: PlatformNode,
++}
++
++#[allow(non_snake_case)]
++impl IExpandCollapseProvider_Impl for ExpandCollapseProvider {
++    /// Requests branch expansion on the application thread.
++    fn Expand(&self) -> Result<()> {
++        self.node.do_action(|| (Action::Expand, None))
++    }
++
++    /// Requests branch collapse on the application thread.
++    fn Collapse(&self) -> Result<()> {
++        self.node.do_action(|| (Action::Collapse, None))
++    }
++
++    /// Returns the currently published branch state.
++    fn ExpandCollapseState(&self) -> Result<ExpandCollapseState> {
++        self.node.resolve(|node| Ok(NodeWrapper(&node).expand_collapse_state()))
++    }
++}
++
+ impl IRawElementProviderSimple_Impl for PlatformNode {
+     fn ProviderOptions(&self) -> Result<ProviderOptions> {
+         Ok(ProviderOptions_ServerSideProvider)
+     }
+
+     fn GetPatternProvider(&self, pattern_id: UIA_PATTERN_ID) -> Result<IUnknown> {
++        if pattern_id == UIA_ExpandCollapsePatternId {
++            return self.resolve(|node| {
++                if !node.supports_expand_collapse() {
++                    return Err(Error::empty());
++                }
++                let provider: IExpandCollapseProvider = ExpandCollapseProvider {
++                    node: self.relative(node.id()),
++                }
++                .into();
++                provider.cast()
++            });
++        }
+         self.pattern_provider(pattern_id)
+     }
+
      fn GetPropertyValue(&self, property_id: UIA_PROPERTY_ID) -> Result<VARIANT> {
          self.resolve_with_tree_state_and_context(|node, state, context| {
 +            // Come back UIA-The first signage provider from a semantic tree.
@@ -80,29 +133,9 @@
              let wrapper = NodeWrapper(&node);
              let mut result = wrapper.get_property_value(property_id);
              if result.is_empty() {
-@@ -894,6 +920,19 @@
-             self.do_default_action()
-         }
-     )),
-+    (ExpandCollapse, is_expand_collapse_pattern_supported, (
-+        (ExpandCollapseState, expand_collapse_state, ExpandCollapseState)
-+    ), (
-+        // Sends a request to expand this branch on the application thread.
-+        fn Expand(&self) -> Result<()> {
-+            self.do_action(|| (Action::Expand, None))
-+        },
-+
-+        // Sends a request to collapse this branch on the application thread.
-+        fn Collapse(&self) -> Result<()> {
-+            self.do_action(|| (Action::Collapse, None))
-+        }
-+    )),
-     (Value, is_value_pattern_supported, (
-         (Value, value, BSTR),
-         (IsReadOnly, is_read_only, BOOL)
-@@ -937,10 +976,15 @@
+@@ -937,10 +1002,15 @@
          },
- 
+
          fn SelectionContainer(&self) -> Result<IRawElementProviderSimple> {
 -            // TODO: implement when we work on list boxes (#23)
 -            // We return E_FAIL here because that's what Chromium does
@@ -123,7 +156,7 @@
 --- a/src/adapter.rs
 +++ b/src/adapter.rs
 @@ -131,6 +131,17 @@
- 
+
      fn node_removed(&mut self, node: &Node) {
          self.insert_text_change_if_needed(node);
 +        // Remote node is recognized by runtime ID, The event is sent by a living parent.
@@ -138,7 +171,7 @@
 +            }
 +        }
      }
- 
+
      // TODO: handle other events (#20)
 @@ -389,6 +400,15 @@
                  QueuedEvent::Simple { element, event_id } => {
@@ -158,25 +191,9 @@
                      property_id,
 --- a/src/util.rs
 +++ b/src/util.rs
-@@ -74,8 +74,14 @@
- impl From<ToggleState> for Variant {
-     fn from(value: ToggleState) -> Self {
-         Self(value.0.into())
-     }
+@@ -146,6 +146,10 @@
  }
--
-+
-+impl From<ExpandCollapseState> for Variant {
-+    fn from(value: ExpandCollapseState) -> Self {
-+        Self(value.0.into())
-+    }
-+}
-+
- impl From<LiveSetting> for Variant {
-     fn from(value: LiveSetting) -> Self {
-@@ -146,6 +152,10 @@
- }
- 
+
  pub(crate) enum QueuedEvent {
 +    Removed {
 +        parent: IRawElementProviderSimple,
