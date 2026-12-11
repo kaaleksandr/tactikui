@@ -276,6 +276,10 @@ def check_editor_tab(uia, window):
     uia.pattern(uia.named(window, "Insert line"), "Invoke").Invoke()
     wait(lambda: text.DocumentRange.GetText(-1) == "revised\ninserted\ncode", "inserted line")
     assert value.CurrentValue == "revised\ninserted\ncode"
+    assert second_line.GetText(-1) == "code"
+    second_line.Select()
+    wait(lambda: text.GetSelection().GetElement(0).GetText(-1) == "code",
+         "selection on the shifted line")
     uia.pattern(uia.named(window, "Undo edit"), "Invoke").Invoke()
     wait(lambda: text.DocumentRange.GetText(-1) == "revised\ncode", "undo insertion")
     assert value.CurrentValue == "revised\ncode"

@@ -56,9 +56,9 @@ typedef struct tkui_sdl_code_editor
     tkui_sdl_edit_session *session; /**< The only active owner of the text input window. */
     char *preedit;                  /**< Unfinished IME composition, separated from the document. */
     char *semantic_text;            /**< UTF-8 of the last published accessibility revision. */
-    uint64_t *semantic_children;    /**< Owned array of consecutive accessibility line IDs. */
+    uint64_t *semantic_children;    /**< Owned accessibility line IDs in document order. */
     size_t semantic_size, semantic_lines, semantic_capacity;
-    uint64_t semantic_revision, semantic_first_line, semantic_snapshot;
+    uint64_t semantic_revision, semantic_snapshot;
     uintptr_t semantic_token;
     /* An empty match does not move the cart: the same search repeat continues after it. */
     char *empty_find;
