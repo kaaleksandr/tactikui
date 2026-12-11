@@ -294,6 +294,7 @@ def check_editor_tab(uia, window):
     uia.pattern(uia.named(window, "Undo edit"), "Invoke").Invoke()
     wait(lambda: text.DocumentRange.GetText(-1) == "revised\ncode", "undo insertion")
     assert value.CurrentValue == "revised\ncode"
+    assert second_line.GetText(-1) == "code"
     summary.Select()
     wait(lambda: summary.CurrentIsSelected and not uia.named(window, "Code input"), "summary tab")
 

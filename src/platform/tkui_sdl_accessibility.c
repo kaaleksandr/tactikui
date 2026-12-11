@@ -872,6 +872,22 @@ static void add_code_text(tkui_widget *node,
                        tkui_code_document_change(code->document, &change_start, &old_end, &new_end);
         if (adjacent)
         {
+            if (lines != code->semantic_lines && !change_start && old_end == code->semantic_size &&
+                new_end == size)
+            {
+                /* Undo and redo report the whole document. Recover the shared prefix and suffix. */
+                while (change_start < old_end && change_start < new_end &&
+                       code->semantic_text[change_start] == text[change_start])
+                {
+                    ++change_start;
+                }
+                while (old_end > change_start && new_end > change_start &&
+                       code->semantic_text[old_end - 1] == text[new_end - 1])
+                {
+                    --old_end;
+                    --new_end;
+                }
+            }
             first_line = tkui_code_document_line_at(code->document, change_start);
             last_line = tkui_code_document_line_at(code->document, new_end);
             /* The shared suffix starts in an unchanged line only if both ends are at line starts. */
