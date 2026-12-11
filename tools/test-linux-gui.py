@@ -77,11 +77,12 @@ def run_wayland(command, environment, build_directory):
                         compositor.wait()
 
 
-def run_x11_session(command, environment, build_directory):
+def run_x11_session(command, environment, build_directory, wayland_runner=run_wayland):
     """@brief Run Openbox and, when requested, Weston on the private Xvfb display.
     @param command Nonempty list of CTest command arguments.
     @param environment Private environment containing DISPLAY and XAUTHORITY from xvfb-run.
     @param build_directory Existing CMake build directory used to store openbox.log.
+    @param wayland_runner Callable that runs the command in a nested Wayland session.
     @return CTest exit code. Raises an exception if the window manager fails to start.
     """
     with tempfile.TemporaryDirectory(prefix="tactik-openbox-") as runtime:
@@ -121,7 +122,7 @@ def run_x11_session(command, environment, build_directory):
                             )
                         time.sleep(0.05)
                     if environment["SDL_VIDEO_DRIVER"] == "wayland":
-                        return run_wayland(command, environment, build_directory)
+                        return wayland_runner(command, environment, build_directory)
                     return subprocess.run(command, env=environment, check=False).returncode
                 finally:
                     manager.terminate()

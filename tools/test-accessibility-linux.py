@@ -3,6 +3,7 @@ import argparse
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,8 @@ def inspect_form(app):
     assert code.getText(0, -1) == "updated\ncode"
     assert code.setSelection(0, 8, 12)
     wait_for(lambda: code.getSelection(0) == (8, 12))
+    named("Revise first line").queryAction().doAction(0)
+    wait_for(lambda: code.getText(0, -1) == "revised\ncode")
     summary.queryAction().doAction(0)
     wait_for(lambda: summary.getState().contains(pyatspi.STATE_SELECTED) and not named("Code input"))
     print("AT-SPI tab selection and multiline editor update passed", flush=True)
@@ -230,6 +233,40 @@ def inspect(executable, extended=False):
                           None, Gio.DBusCallFlags.NONE, 5000, None)
 
 
+def run_sway(command, environment, log_directory):
+    """@brief Run the client and GUI children under a private Sway compositor.
+    @param command Nonempty argument list for the client and its fixtures.
+    @param environment Private X11 host environment with SDL clients set to Wayland.
+    @param log_directory Existing directory for diagnostics.
+    @return Client exit status, or raises on compositor startup failure.
+    """
+    executable = shutil.which("sway", path=environment.get("PATH"))
+    if not executable:
+        raise RuntimeError("The Wayland AT-SPI test requires Sway")
+    ime = runpy.run_path(str(Path(__file__).resolve().with_name("test-linux-ime.py")))
+    log_path = log_directory / "sway.log"
+    with tempfile.TemporaryDirectory(prefix="tactik-sway-") as directory:
+        session = Path(directory)
+        runtime = session / "runtime"
+        runtime.mkdir(mode=0o700)
+        environment["XDG_RUNTIME_DIR"] = str(runtime)
+        environment.pop("WAYLAND_SOCKET", None)
+        environment.pop("WAYLAND_DISPLAY", None)
+        try:
+            with log_path.open("w", encoding="utf-8") as log:
+                compositor = ime["start_sway"](
+                    environment, Path(executable).parent.parent, session, log,
+                )
+                try:
+                    result = subprocess.run(command, env=environment, check=False).returncode
+                finally:
+                    ime["stop_process"](compositor)
+        finally:
+            if log_path.is_file():
+                print(log_path.read_text(encoding="utf-8"), end="", file=sys.stderr)
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("demo")
@@ -237,9 +274,10 @@ if __name__ == "__main__":
     display = parser.add_mutually_exclusive_group()
     display.add_argument("--openbox", action="store_true", help="Test X11 in Xvfb with Openbox")
     display.add_argument("--weston", action="store_true", help="Test Wayland in nested Weston")
+    display.add_argument("--sway", action="store_true", help="Test Wayland in nested Sway")
     parser.add_argument("--library-directory", type=Path, help="Client libdecor directory")
     args = parser.parse_args()
-    if args.openbox or args.weston:
+    if args.openbox or args.weston or args.sway:
         # Use the same seat and window manager configuration as in the GUI CTest.
         tools = Path(__file__).resolve().parent
         run_session = runpy.run_path(str(tools / "test-linux-gui.py"))["run_x11_session"]
@@ -247,10 +285,14 @@ if __name__ == "__main__":
         if args.form:
             child.append(args.form)
         if args.library_directory:
-            child = ["env", "LD_LIBRARY_PATH=" + str(args.library_directory.resolve())] + child
-        environment = dict(os.environ, SDL_VIDEO_DRIVER="wayland" if args.weston else "x11")
+            directories = [str(args.library_directory.resolve())]
+            if os.environ.get("LD_LIBRARY_PATH"):
+                directories.append(os.environ["LD_LIBRARY_PATH"])
+            child = ["env", "LD_LIBRARY_PATH=" + ":".join(directories)] + child
+        environment = dict(os.environ, SDL_VIDEO_DRIVER="x11" if args.openbox else "wayland")
+        options = {"wayland_runner": run_sway} if args.sway else {}
         with tempfile.TemporaryDirectory(prefix="tactik-atspi-") as directory:
-            sys.exit(run_session(child, environment, Path(directory)))
+            sys.exit(run_session(child, environment, Path(directory), **options))
     inspect(args.demo)
     if args.form:
         inspect(args.form, extended=True)

@@ -174,12 +174,25 @@ jobs:
                       tools/test-accessibility-linux.py --openbox build/linux-integration/demo_utf8 \
                       build/linux-integration/tests/portability/accessibility_form
 
-            # Run Sway as a regular user with a private profile and D-Bus session.
-            - name: Test real Pinyin composition and native candidates
+            - name: Prepare an unprivileged user for nested desktop tests
               run: |
                   useradd --create-home --uid 1001 tactik-ime
                   mkdir -p build/ci-ime
                   chown tactik-ime:tactik-ime build/ci-ime
+
+            - name: Exercise the Wayland GUI through AT-SPI in Sway
+              if: matrix.driver == 'wayland'
+              run: |
+                  runuser -u tactik-ime -- env GSETTINGS_BACKEND=memory dbus-run-session -- \
+                      xvfb-run -a -s '-screen 0 1600x1200x24 -nolisten tcp -noreset' \
+                      /usr/bin/python3 tools/test-accessibility-linux.py --sway \
+                      --library-directory build/wayland-deps/runtime-prefix/lib \
+                      build/linux-integration/demo_utf8 \
+                      build/linux-integration/tests/portability/accessibility_form \
+                      2>&1 | tee build/ci-ime/atspi-wayland.log
+
+            - name: Test real Pinyin composition and native candidates
+              run: |
                   runuser -u tactik-ime -- python3 tools/test-linux-ime.py \
                       --driver '${{ matrix.driver }}' \
                       --executable build/linux-integration/tactik_ime_acceptance \
@@ -199,6 +212,14 @@ jobs:
                       --driver wayland --fractional-scale \
                       --executable build/linux-integration/tactik_ime_acceptance \
                       --output build/ci-ime/wayland-fractional
+
+            - name: Test Wayland Pinyin at the CodeEditor caret after a fractional scale change
+              if: matrix.driver == 'wayland'
+              run: |
+                  runuser -u tactik-ime -- python3 tools/test-linux-ime.py \
+                      --driver wayland --editor --fractional-scale \
+                      --executable build/linux-integration/tactik_ime_acceptance \
+                      --output build/ci-ime/wayland-editor-fractional
 
             # Both sessions use the pinned SDL release. Wayland presents CPU frames through shared memory.
             - name: Test real Pinyin with ASan UBSan and LSan

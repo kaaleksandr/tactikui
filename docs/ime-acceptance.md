@@ -32,7 +32,8 @@ candidate position. The runner records the compositor scale and field anchor wit
 candidate screenshots. [Runner](../tools/test-linux-ime.py) · [Wayland runtime](../third_party/libdecor/README.md)
 
 Add `--editor` to run the same checks with a CodeEditor scrolled to a selected word on line 65.
-Use a distinct `--output` directory to retain both sets of results.
+Combine it with `--fractional-scale` to verify the editor's caret after Sway changes scale.
+Use a distinct `--output` directory to retain each set of results.
 
 ![Fcitx5 candidates displayed at the EditLine caret after changing the nested Wayland output to 125%](media/ime-wayland-125.png)
 
@@ -45,5 +46,11 @@ Run the executable from a test desktop with a Pinyin input method available. Cap
 3. Move the window, type `ni` again, select **你** and confirm. Check the candidate position after the move. The commit should replace the selected text in a single edit.
 4. Press Ctrl+Z once. The field should return to `seed`. The two model changes are the commit and the undo.
 5. Run again and close the window during composition. The candidate window should disappear and the application should exit cleanly.
+
+On a mixed-DPI desktop, repeat the move across monitors with different display scales. Start
+composition on the first display, cancel it, move the window completely onto the second display,
+and begin composition again. For both fixtures, compare the candidate window to the caret on
+each monitor and capture the screenshots, display scales, and event output. Repeat the move in
+the other direction to check reuse of the text input session.
 
 The repository previously recorded manual x86 and x64 runs at revision `02b2985`. For a new release, record the candidate revision, OS, input method and observed results. [Acceptance program](../tests/portability/ime_acceptance.c)

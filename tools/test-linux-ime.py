@@ -218,17 +218,22 @@ def wayland_candidates(environment, host, field, baseline, output, expected_scal
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         pixels = capture_screen(output)
-        points = []
+        rows = []
         for y in range(max(0, bottom - 6), min(768, bottom + round(46 * scale))):
+            changed = []
             for x in range(max(0, left - 4), min(1024, left + round(400 * scale))):
                 offset = (y * 1024 + x) * 4
                 if pixels[offset:offset + 3] != baseline[offset:offset + 3]:
-                    points.append((x, y))
-        if points:
-            x0 = min(point[0] for point in points)
-            y0 = min(point[1] for point in points)
-            width = max(point[0] for point in points) - x0 + 1
-            height = max(point[1] for point in points) - y0 + 1
+                    changed.append(x)
+            # Preedit and caret pixels may overlap the search band. The native popup
+            # spans many more columns than the two inline composition characters.
+            if changed and changed[-1] - changed[0] + 1 >= 150 * scale:
+                rows.append((y, changed[0], changed[-1]))
+        if rows:
+            x0 = min(row[1] for row in rows)
+            y0 = rows[0][0]
+            width = max(row[2] for row in rows) - x0 + 1
+            height = rows[-1][0] - y0 + 1
             if (left <= x0 <= left + 40 * scale and 150 <= width / scale <= 395 and
                     20 <= height / scale <= 40):
                 popup = {"X": x0, "Y": y0, "WIDTH": width, "HEIGHT": height}
@@ -239,23 +244,20 @@ def wayland_candidates(environment, host, field, baseline, output, expected_scal
     raise RuntimeError("Native Wayland candidate popup missing beside the field")
 
 
-def start_sway(environment, prefix, session, log):
+def start_sway(environment, prefix, session, log, window_rules=""):
     """@brief Start a private Sway compositor at the X11 backend's default output size.
     @param environment Private X11 environment updated with SWAYSOCK and WAYLAND_DISPLAY.
     @param prefix Installation prefix containing bin/sway.
     @param session Temporary directory containing the private runtime directory.
     @param log Open file for compositor output, owned by the caller.
+    @param window_rules Additional Sway configuration directives, empty for default placement.
     @return Running Popen owned by the caller. Stops Sway and raises on startup failure.
     """
     environment.update(WLR_BACKENDS="x11", WLR_RENDERER="pixman", WLR_X11_OUTPUTS="1")
     environment.pop("SDL_IM_MODULE", None)
     config = session / "sway.conf"
     # Setting a custom mode at startup can leave the wlroots X11 window unmapped.
-    config.write_text(
-        'xwayland disable\n'
-        'for_window [title="Tactik real IME"] floating enable\n'
-        'for_window [title="Tactik real IME"] resize set 800 500\n'
-        'for_window [title="Tactik real IME"] move position 40 60\n', encoding="utf-8")
+    config.write_text("xwayland disable\n" + window_rules, encoding="utf-8")
     process = subprocess.Popen([str(prefix / "bin" / "sway"), "-c", str(config)],
                                env=environment, stdout=log, stderr=subprocess.STDOUT)
     try:
@@ -368,7 +370,12 @@ def run_session(arguments):
                     time.sleep(0.05)
                 engine_arguments = [str(prefix / "bin" / "fcitx5"), "-D"]
                 if arguments.driver == "wayland":
-                    compositor = start_sway(environment, prefix, session, compositor_log)
+                    compositor = start_sway(
+                        environment, prefix, session, compositor_log,
+                        'for_window [title="Tactik real IME"] floating enable\n'
+                        'for_window [title="Tactik real IME"] resize set 800 500\n'
+                        'for_window [title="Tactik real IME"] move position 40 60\n',
+                    )
                     window = sway_host(environment)
                 else:
                     engine_arguments.append("--disable=wayland")

@@ -72,6 +72,17 @@ GSETTINGS_BACKEND=memory dbus-run-session -- xvfb-run -a /usr/bin/python3 \
     build/sdl/tests/portability/accessibility_form
 ```
 
+Run the same AT-SPI checks in nested Sway as a regular user to verify native Wayland focus and
+modal restoration. Use the private libdecor build from the Wayland GUI tests.
+
+```sh
+GSETTINGS_BACKEND=memory dbus-run-session -- xvfb-run -a \
+    -s '-screen 0 1600x1200x24 -nolisten tcp -noreset' \
+    /usr/bin/python3 tools/test-accessibility-linux.py --sway \
+    --library-directory build/wayland-deps/runtime-prefix/lib \
+    build/sdl/demo_utf8 build/sdl/tests/portability/accessibility_form
+```
+
 <a id="known-x11-accessibility-issue"></a>
 
 ### X11 accessibility regression tests
