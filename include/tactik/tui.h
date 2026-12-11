@@ -1370,6 +1370,21 @@ tkui_status tkui_app_last_status(const tkui_app *app);
 tkui_status tkui_app_set_theme(tkui_app *app, const tkui_theme *theme);
 
 /**
+ * @brief Returns the built-in Sample sprite atlas for repeat buttons, toggle buttons and progress.
+ * @return Descriptor by value. Its immutable 96-DPI PNG bytes and regions are borrowed for
+ *     the lifetime of the program.
+ */
+tkui_sprite_theme tkui_sprite_theme_sample(void);
+
+/**
+ * @brief Returns the built-in Classic sprite atlas for the requested appearance.
+ * @param dark Nonzero selects the dark atlas; zero selects the light atlas.
+ * @return Descriptor by value. Its immutable 192-DPI PNG bytes and regions are borrowed for
+ *     the lifetime of the program.
+ */
+tkui_sprite_theme tkui_sprite_theme_classic(int dark);
+
+/**
  * @brief Sets or clears the sprite atlas used to draw parts of components in all app windows.
  * @param app Borrowed application of the current UI thread; not NULL.
  * @param theme Borrowed configuration and input buffers, needed only until return; NULL clears it.

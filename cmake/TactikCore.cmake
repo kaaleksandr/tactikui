@@ -10,6 +10,7 @@ option(TACTIK_WARNINGS_AS_ERRORS "Treat project compiler warnings as errors" ON)
 set(TACTIK_CORE_GENERATED_INCLUDE "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
 configure_file("${CMAKE_CURRENT_LIST_DIR}/version.h.in"
     "${TACTIK_CORE_GENERATED_INCLUDE}/tactik/version.h" @ONLY)
+include("${CMAKE_CURRENT_LIST_DIR}/TactikSpriteThemes.cmake")
 set(tactik_core_headers
     core/tkui_date.h
     core/tkui_datetime_model.h
@@ -194,6 +195,7 @@ set(tactik_core_sources
     "${TACTIK_CORE_ROOT}/src/core/tkui_raster_marks.c"
     "${TACTIK_CORE_ROOT}/src/core/tkui_raster_image.c"
     "${TACTIK_CORE_ROOT}/src/core/tkui_theme.c"
+    "${TACTIK_CORE_ROOT}/src/core/tkui_sprite_theme.c"
     "${TACTIK_CORE_ROOT}/src/core/tkui_theme_utf8.c"
     "${TACTIK_CORE_ROOT}/src/core/tkui_tree.c"
     "${TACTIK_CORE_ROOT}/src/core/tkui_system.c"
@@ -208,6 +210,7 @@ set(tactik_core_sources
 ## @return returns nothing; creates a target without any dependencies on the graphical platform.
 function(tactik_add_core_library target)
     add_library(${target} STATIC ${tactik_core_sources})
+    target_include_directories(${target} PRIVATE "${tactik_sprite_generated}")
     target_include_directories(${target} PUBLIC
         "$<BUILD_INTERFACE:${TACTIK_CORE_ROOT}/include>"
         "$<BUILD_INTERFACE:${TACTIK_CORE_GENERATED_INCLUDE}>"

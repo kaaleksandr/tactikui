@@ -24,7 +24,7 @@ static void demo_configure_sprite_theme(demo_view *view, demo_sprite_skin skin)
     {
         return;
     }
-    theme = classic ? demo_classic_sprite_theme(dark) : demo_sprite_theme();
+    theme = classic ? tkui_sprite_theme_classic(dark) : tkui_sprite_theme_sample();
     status = tkui_app_set_sprite_theme(view->app, skin == DEMO_SPRITE_DEFAULT ? NULL : &theme);
     demo_remember_status(view, status);
     if (status != TKUI_OK)
@@ -97,6 +97,7 @@ static void demo_build_sprite_page(demo_view *view, tkui_widget *page)
     tkui_widget *progress;
     tkui_widget *slider;
     const tkui_style compact_style = demo_sprite_caption_style(0, 2);
+    const tkui_sprite_theme sample_theme = tkui_sprite_theme_sample();
 
     row = demo_layout(view, tkui_row_layout(page), TKUI_FILL, 36, 0, 8);
     demo_label_utf8(view, row, "Component skin", 116, TKUI_FILL);
@@ -118,7 +119,7 @@ static void demo_build_sprite_page(demo_view *view, tkui_widget *page)
                          tkui_picture_box_set_size_mode(view->sprite_atlas, TKUI_PICTURE_CENTER));
     demo_remember_status(view,
                          tkui_picture_box_load_memory(
-                             view->sprite_atlas, demo_sprite_atlas_bytes, demo_sprite_atlas_size));
+                             view->sprite_atlas, sample_theme.atlas, sample_theme.atlas_size));
 
     demo_heading_utf8(view, page, "Components", 22, 32);
     row = demo_layout(view, tkui_row_layout(page), TKUI_FILL, 42, 0, 8);

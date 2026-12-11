@@ -58,12 +58,14 @@ endforeach()
 install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 install(FILES third_party/stb/README.txt DESTINATION "${CMAKE_INSTALL_DOCDIR}/third_party/stb")
 install(DIRECTORY docs/media/ DESTINATION "${CMAKE_INSTALL_DOCDIR}/docs/media")
+install(DIRECTORY assets/sprites/ DESTINATION "${CMAKE_INSTALL_DOCDIR}/assets/sprites")
 install(DIRECTORY examples/ DESTINATION "${CMAKE_INSTALL_DOCDIR}/examples"
     PATTERN "*.md" EXCLUDE PATTERN "build.cmd" EXCLUDE PATTERN "build.sh" EXCLUDE
     PATTERN "CMakeLists.txt" EXCLUDE PATTERN "standalone.cmake" EXCLUDE)
 if(TACTIK_INSTALL_SDL)
     install(FILES examples/CMakeLists.txt DESTINATION "${CMAKE_INSTALL_DOCDIR}/examples")
     install(FILES cmake/TactikCompileOptions.cmake cmake/TactikDemoAssets.cmake
+        cmake/TactikEmbedBytes.cmake
         cmake/TactikGUIExecutable.cmake cmake/TactikSDLExamples.cmake
         DESTINATION "${CMAKE_INSTALL_DOCDIR}/cmake")
 endif()

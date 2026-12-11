@@ -27,14 +27,31 @@ The current palette, font and layout come from the code theme. Sprite regions re
 individual parts of the drawing, such as a button body, a checkbox indicator or a
 progress bar track.
 
+The library embeds Sample and both appearances of Classic. Get a descriptor with
+`tkui_sprite_theme_sample` or `tkui_sprite_theme_classic` and pass it to
+`tkui_app_set_sprite_theme`. For Classic, pass zero for a light palette and nonzero
+for a dark palette. Apply the matching atlas when the application changes appearance.
+
+```c
+const tkui_sprite_theme sprites = tkui_sprite_theme_classic(0);
+tkui_status status = tkui_app_set_sprite_theme(app, &sprites);
+```
+
+In C++14, use `tactik::sample_sprite_theme()` or `tactik::classic_sprite_theme(dark)`
+with `application::sprite_theme`. The built-in descriptors borrow immutable PNG bytes
+and region tables that remain valid for the lifetime of the program.
+
+Sample uses dark button sprites. The galleries set a light caption color on the enabled
+preview buttons with `TKUI_STYLE_TEXT`.
+
 To author a theme independently of the application code, draw the component states in an
 atlas and write their regions in a UTF-8 text map. Start the map with `TactikUI Sprites 1`.
 Optionally set the source DPI with `dpi 96`. Each subsequent row contains the widget kind,
 drawing part, state, source rectangle as `x y width height`, and nine-slice insets as
 `left top right bottom`. Use lowercase names with underscores, such as `repeat_button`.
 Combine state flags with `+`, as in `checked+hover`. Blank lines and comments starting
-with `#` are accepted. [Sample atlas](../examples/shared/sprite_theme_atlas.png) ·
-[Sample map](../examples/shared/sprite_theme_atlas.tksprites)
+with `#` are accepted. [Sample atlas](../assets/sprites/sprite_theme_atlas.png) ·
+[Sample map](../assets/sprites/sprite_theme_atlas.tksprites)
 
 ```c
 tkui_status status = tkui_app_load_sprite_theme_file_utf8(
@@ -85,8 +102,7 @@ widget to code-defined drawing.
 The application decodes the atlas and copies the region table before the call returns.
 Check the result and pass `NULL` to clear the sprite atlas at runtime. The **Sprite theme**
 tab in both galleries shows the atlas alongside the rendered controls. Select
-**Sample sprites** to try the seven-region example.
-[Complete region table](../examples/shared/demo_sprite_theme.h) ·
+**Sample sprites** to try the eight-region example.
 [Public API](../include/tactik/tui.h)
 
 ![C++14 gallery rendering the sprite atlas, compact and wide buttons, and a progress bar](media/sprite-theme.png)
@@ -102,17 +118,10 @@ application and switches atlases with the light and dark appearance.
 
 ![C99 gallery displaying the Classic sprite theme on buttons, fields and progress controls](media/classic-sprites.png)
 
-To use the skin in your application, copy either PNG and the shared region map.
-Pair the light atlas with a light code theme or the dark atlas with a dark code theme.
-Load the matching atlas when the application changes appearance.
-[Light atlas](../examples/shared/classic_sprite_light.png) ·
-[Dark atlas](../examples/shared/classic_sprite_dark.png) ·
-[Region map](../examples/shared/classic_sprite_theme.tksprites)
-
-```c
-tkui_status status = tkui_app_load_sprite_theme_file_utf8(
-    app, "classic_sprite_light.png", "classic_sprite_theme.tksprites");
-```
+The source atlases and shared region map can be used as starting points for custom skins.
+[Light atlas](../assets/sprites/classic_sprite_light.png) ·
+[Dark atlas](../assets/sprites/classic_sprite_dark.png) ·
+[Region map](../assets/sprites/classic_sprite_theme.tksprites)
 
 ## Virtual ListView data
 

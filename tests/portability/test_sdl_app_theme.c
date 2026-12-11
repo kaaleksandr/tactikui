@@ -376,6 +376,27 @@ static void sprite_themes(tkui_app *app)
     app->state.high_contrast = high_contrast;
     tkui_window_destroy(window);
 }
+
+/**
+ * @brief Checks that the renderer accepts all embedded sprite atlases and maps.
+ * @param app Borrowed live application on its UI thread; not NULL.
+ * @return No return value. Records failures and clears the active atlas.
+ */
+static void builtin_sprite_themes(tkui_app *app)
+{
+    const tkui_sprite_theme sample = tkui_sprite_theme_sample();
+    const tkui_sprite_theme light = tkui_sprite_theme_classic(0);
+    const tkui_sprite_theme dark = tkui_sprite_theme_classic(1);
+
+    CHECK(sample.atlas_dpi == 96 && sample.region_count == 8);
+    CHECK(light.atlas_dpi == 192 && dark.atlas_dpi == 192);
+    CHECK(light.atlas != dark.atlas);
+    CHECK(light.regions == dark.regions && light.region_count == dark.region_count);
+    CHECK(tkui_app_set_sprite_theme(app, &sample) == TKUI_OK);
+    CHECK(tkui_app_set_sprite_theme(app, &light) == TKUI_OK);
+    CHECK(tkui_app_set_sprite_theme(app, &dark) == TKUI_OK);
+    CHECK(tkui_app_set_sprite_theme(app, NULL) == TKUI_OK);
+}
 #endif
 
 /**
@@ -436,6 +457,7 @@ int main(void)
         CHECK(tkui_sdl_check_thread() == TKUI_SDL_OK);
 #ifdef TACTIK_SDL_APP_TEXT
         sprite_themes(app);
+        builtin_sprite_themes(app);
 #else
         {
             const tkui_sprite_theme sprites = { 0 };

@@ -753,6 +753,27 @@ inline theme preset_theme(theme_preset preset,
 }
 
 /**
+ * @brief Returns the built-in Sample sprite atlas for repeat buttons, toggle buttons and progress.
+ * @return Descriptor by value with immutable 96-DPI PNG bytes and regions borrowed for the
+ *     lifetime of the program.
+ */
+inline tkui_sprite_theme sample_sprite_theme() noexcept
+{
+    return tkui_sprite_theme_sample();
+}
+
+/**
+ * @brief Returns the built-in Classic sprite atlas for the requested appearance.
+ * @param dark True selects the dark atlas; false selects the light atlas.
+ * @return Descriptor by value with immutable 192-DPI PNG bytes and regions borrowed for the
+ *     lifetime of the program.
+ */
+inline tkui_sprite_theme classic_sprite_theme(bool dark) noexcept
+{
+    return tkui_sprite_theme_classic(dark);
+}
+
+/**
  * @brief Creates a high contrast theme based on system colors.
  * @return Pre-set colors, sizes and font settings.
  */

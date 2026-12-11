@@ -40,7 +40,8 @@ struct sprite_theme_page
         {
             return;
         }
-        const auto theme = classic ? demo_classic_sprite_theme(next_dark) : demo_sprite_theme();
+        const auto theme =
+            classic ? tactik::classic_sprite_theme(next_dark) : tactik::sample_sprite_theme();
         const auto status =
             ui.app.sprite_theme(next_skin == sprite_skin::default_theme ? nullptr : &theme);
         ui.check(status);
@@ -105,11 +106,12 @@ struct sprite_theme_page
                   });
 
         ui.heading(page, L"Sprite atlas", 22);
+        const auto sample_theme = tactik::sample_sprite_theme();
         atlas = page.picture_box()
                     .fill_width()
                     .height(96)
                     .size_mode(TKUI_PICTURE_CENTER)
-                    .load_memory(demo_sprite_atlas_bytes, demo_sprite_atlas_size);
+                    .load_memory(sample_theme.atlas, sample_theme.atlas_size);
         ui.check(atlas);
 
         ui.heading(page, L"Components", 22);
