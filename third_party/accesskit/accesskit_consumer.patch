@@ -98,3 +98,19 @@
                  }
              }
          }
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -434,6 +434,11 @@
+     pub fn supports_expand_collapse(&self) -> bool {
+-        self.data().is_expanded().is_some()
++        self.is_expanded().is_some()
+     }
+-
++
++    /// Returns whether a branch is expanded, or None for a node without expansion state.
++    pub fn is_expanded(&self) -> Option<bool> {
++        self.data().is_expanded()
++    }
++
+     pub fn is_invocable(&self) -> bool {
+         // A control is "invocable" if it initiates an action when activated but

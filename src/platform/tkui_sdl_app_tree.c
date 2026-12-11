@@ -92,6 +92,7 @@ tkui_status tkui_sdl_app_tree_destroy(tkui_sdl_tree_resources *tree)
         tkui_sdl_tree_view_destroy(tree->batch_view);
         tkui_free(tree->batch_selection);
         tkui_free(tree->edit_original);
+        tkui_free(tree->semantic_items);
         tkui_core_tree_projection_dispose(&tree->projection);
         tkui_core_tree_model_dispose(&tree->model);
         tkui_free(tree);

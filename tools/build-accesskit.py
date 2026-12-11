@@ -60,7 +60,10 @@ def build(source, directory, target, windows):
         command.extend(["--target", target])
     if windows:
         env["RUSTFLAGS"] = "-C target-feature=+crt-static"
-    subprocess.run(install, env=env, check=True)
+    installed = subprocess.run(["rustup", "target", "list", "--installed", "--toolchain", "1.77.2"],
+                               env=env, capture_output=True, text=True, check=False)
+    if installed.returncode or (target != "native" and target not in installed.stdout.splitlines()):
+        subprocess.run(install, env=env, check=True)
     subprocess.run(command, env=env, check=True)
 
 

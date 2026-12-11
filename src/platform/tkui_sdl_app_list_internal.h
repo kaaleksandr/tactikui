@@ -38,6 +38,7 @@ typedef struct tkui_sdl_app_list
     int semantic_row_count, semantic_column_count;
     tkui_sdl_list_semantic_row *semantic_source_rows; /**< Only the latest published viewport. */
     int semantic_source_count;
+    uint64_t semantic_scroll[2];            /**< Stable IDs for paging the source viewport. */
     tkui_list_view_data_source_utf8 source; /**< Copy callbacks; context remains borrowed. */
     tkui_list_view_data_source
         source_wide; /**< Alternative classic source, without context ownership. */

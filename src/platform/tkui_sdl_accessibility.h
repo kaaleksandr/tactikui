@@ -18,9 +18,9 @@ void tkui_accessibility_detach(tkui_window *window);
 /**
  * @brief Publishes the available tree after widgets are placed.
  * @param window Visible live window of UI thread, not NULL.
- * @return Returns nothing, an inactive client does not require a snapshot.
+ * @return Nonzero if the active adapter requested a snapshot, zero otherwise.
  */
-void tkui_accessibility_update(tkui_window *window);
+int tkui_accessibility_update(tkui_window *window);
 /**
  * @brief Executes system requests on the UI thread through the usual widget actions.
  * @param window The visible window under the tree hold before returning is not NULL.

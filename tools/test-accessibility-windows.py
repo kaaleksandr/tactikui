@@ -124,6 +124,22 @@ def check_form(uia, executable):
         slider.SetValue(7)
         wait(lambda: slider.CurrentValue == 7, "slider value")
         check_virtual_table(uia, window)
+        branch = uia.named(window, "Project files")
+        if (branch.CurrentControlType != api.UIA_TreeItemControlTypeId
+                or uia.named(window, "Source file")):
+            raise ValueError("Incorrect initial TreeView hierarchy.")
+        expand = uia.pattern(branch, "ExpandCollapse")
+        assert expand.CurrentExpandCollapseState == api.ExpandCollapseState_Collapsed
+        selected = uia.pattern(branch, "SelectionItem")
+        selected.Select()
+        wait(lambda: selected.CurrentIsSelected, "tree branch selection")
+        assert expand.CurrentExpandCollapseState == api.ExpandCollapseState_Collapsed
+        expand.Expand()
+        wait(lambda: uia.find(branch, api.UIA_NamePropertyId, "Source file", children=True),
+             "expanded tree child")
+        assert expand.CurrentExpandCollapseState == api.ExpandCollapseState_Expanded
+        expand.Collapse()
+        wait(lambda: not uia.named(window, "Source file"), "collapsed tree child")
         check_editor_tab(uia, window)
         if uia.named(window, "City").CurrentControlType != api.UIA_HeaderItemControlTypeId:
             raise ValueError("Missing table header.")
@@ -198,7 +214,7 @@ def check_form(uia, executable):
 
 
 def check_virtual_table(uia, window):
-    """Select a visible virtual row and verify that UIA keeps its identity after reordering."""
+    """Verify row identity after reordering and selection after paging through UIA."""
     walker = uia.client.ControlViewWalker
     paris = wait(lambda: uia.named(window, "Virtual Paris"), "virtual Paris row")
     rome = wait(lambda: uia.named(window, "Virtual Rome"), "virtual Rome row")
@@ -216,6 +232,12 @@ def check_virtual_table(uia, window):
     wait(reordered, "virtual row reorder")
     assert selection.CurrentIsSelected
     assert uia.client.CompareElements(rome, uia.named(window, "Virtual Rome"))
+    uia.pattern(uia.named(window, "Show next rows"), "Invoke").Invoke()
+    wait(lambda: not uia.named(window, "Virtual Rome"), "next page of virtual rows")
+    uia.pattern(uia.named(window, "Show previous rows"), "Invoke").Invoke()
+    returned = wait(lambda: uia.named(window, "Virtual Rome"), "previous page of virtual rows")
+    if not uia.pattern(returned, "SelectionItem").CurrentIsSelected:
+        raise ValueError("Paging lost virtual row selection.")
 
 
 def check_editor_tab(uia, window):
@@ -231,9 +253,17 @@ def check_editor_tab(uia, window):
     panel = uia.client.ControlViewWalker.GetParentElement(label)
     editor = uia.control(panel, "Edit")
     value = uia.pattern(editor, "Value")
+    text = uia.pattern(editor, "Text")
     assert value.CurrentValue == "first\nsecond"
     value.SetValue("updated\ncode")
     wait(lambda: value.CurrentValue == "updated\ncode", "updated code editor value")
+    second_line = text.DocumentRange
+    assert second_line.GetText(-1) == "updated\ncode"
+    assert second_line.MoveEndpointByUnit(uia.api.TextPatternRangeEndpoint_Start,
+                                         uia.api.TextUnit_Line, 1) == 1
+    assert second_line.GetText(-1) == "code"
+    second_line.Select()
+    wait(lambda: text.GetSelection().GetElement(0).GetText(-1) == "code", "code selection")
     summary.Select()
     wait(lambda: summary.CurrentIsSelected and not uia.named(window, "Code input"), "summary tab")
 

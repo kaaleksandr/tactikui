@@ -10,6 +10,8 @@ typedef struct tkui_sdl_app_tree
 {
     tkui_tree_model model;
     tkui_tree_projection projection;
+    uint64_t *semantic_items; /**< AccessKit IDs keyed by permanent model ID. */
+    int semantic_count;
     tkui_sdl_tree_view *view, *pending;
     tkui_sdl_tree_view *batch_view; /**< Source drawing until external end_update. */
     tkui_tree_check_state *batch_selection;

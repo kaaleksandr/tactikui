@@ -28,7 +28,25 @@
      }
  
      fn is_content_element(&self) -> bool {
-@@ -376,7 +377,8 @@
+@@ -326,3 +327,17 @@
+     fn is_invoke_pattern_supported(&self) -> bool {
+         self.0.is_invocable()
++    }
++
++    /// Provides native UI Automation for expanded and collapsed branches.
++    fn is_expand_collapse_pattern_supported(&self) -> bool {
++        self.0.supports_expand_collapse()
++    }
++
++    /// Returns the current state from the active semantic tree.
++    fn expand_collapse_state(&self) -> ExpandCollapseState {
++        match self.0.is_expanded() {
++            Some(true) => ExpandCollapseState_Expanded,
++            Some(false) => ExpandCollapseState_Collapsed,
++            None => ExpandCollapseState_LeafNode,
++        }
+     }
+@@ -376,7 +391,8 @@
              }
              // https://www.w3.org/TR/wai-aria-1.1/#aria-selected
              // SelectionItem.IsSelected is exposed when aria-select is True or False.
@@ -38,7 +56,15 @@
              | Role::ListItem
              | Role::MenuListOption
              | Role::Tab
-@@ -625,6 +627,15 @@
+@@ -464,6 +480,7 @@
+     IRawElementProviderFragmentRoot,
+     IToggleProvider,
+     IInvokeProvider,
++    IExpandCollapseProvider,
+     IValueProvider,
+     IRangeValueProvider,
+     ISelectionItemProvider,
+@@ -625,6 +642,15 @@
  
      fn GetPropertyValue(&self, property_id: UIA_PROPERTY_ID) -> Result<VARIANT> {
          self.resolve_with_tree_state_and_context(|node, state, context| {
@@ -54,7 +80,27 @@
              let wrapper = NodeWrapper(&node);
              let mut result = wrapper.get_property_value(property_id);
              if result.is_empty() {
-@@ -937,10 +948,15 @@
+@@ -894,6 +920,19 @@
+             self.do_default_action()
+         }
+     )),
++    (ExpandCollapse, is_expand_collapse_pattern_supported, (
++        (ExpandCollapseState, expand_collapse_state, ExpandCollapseState)
++    ), (
++        // Sends a request to expand this branch on the application thread.
++        fn Expand(&self) -> Result<()> {
++            self.do_action(|| (Action::Expand, None))
++        },
++
++        // Sends a request to collapse this branch on the application thread.
++        fn Collapse(&self) -> Result<()> {
++            self.do_action(|| (Action::Collapse, None))
++        }
++    )),
+     (Value, is_value_pattern_supported, (
+         (Value, value, BSTR),
+         (IsReadOnly, is_read_only, BOOL)
+@@ -937,10 +976,15 @@
          },
  
          fn SelectionContainer(&self) -> Result<IRawElementProviderSimple> {
@@ -112,7 +158,23 @@
                      property_id,
 --- a/src/util.rs
 +++ b/src/util.rs
-@@ -146,6 +146,10 @@
+@@ -74,8 +74,14 @@
+ impl From<ToggleState> for Variant {
+     fn from(value: ToggleState) -> Self {
+         Self(value.0.into())
+     }
+ }
+-
++
++impl From<ExpandCollapseState> for Variant {
++    fn from(value: ExpandCollapseState) -> Self {
++        Self(value.0.into())
++    }
++}
++
+ impl From<LiveSetting> for Variant {
+     fn from(value: LiveSetting) -> Self {
+@@ -146,6 +152,10 @@
  }
  
  pub(crate) enum QueuedEvent {

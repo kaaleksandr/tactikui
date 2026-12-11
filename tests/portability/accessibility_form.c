@@ -145,7 +145,7 @@ static void check_editor_value(tkui_event *event, void *context)
 }
 
 /**
- * @brief Adds a two-page tab view with a named multiline custom editor and a change indicator.
+ * @brief Adds a two-page tab view with an expandable tree, an editor and a change indicator.
  * @param root Borrowed live owner of the test controls, not NULL.
  * @return Nonzero if the tab view and editor were prepared successfully.
  */
@@ -154,12 +154,16 @@ static int build_editor_tab(tkui_widget *root)
     tkui_widget *tabs = tkui_tab_view(root);
     tkui_widget *first = tkui_tab_view_add_item(tabs, L"Summary tab");
     tkui_widget *second = tkui_tab_view_add_item(tabs, L"Editor tab");
+    tkui_widget *tree = tkui_tree_view(first);
+    int branch = tkui_tree_view_add_item(tree, -1, L"Project files", NULL);
     tkui_widget *label = tkui_label(second, L"Code input");
     tkui_widget *editor = tkui_code_editor_utf8(second, "first\nsecond");
     tkui_widget *status = tkui_label(second, L"Original code value");
     tkui_layout layout = tkui_layout_default();
     layout.height = 140;
-    return first && second && label && editor && status && tkui_label(first, L"Summary content") &&
+    return first && second && tree && branch >= 0 &&
+           tkui_tree_view_add_item(tree, branch, L"Source file", NULL) >= 0 &&
+           tkui_tree_view_set_expanded(tree, branch, 0) == TKUI_OK && label && editor && status &&
            tkui_set_layout(tabs, &layout) == TKUI_OK &&
            tkui_set_labelled_by(editor, label) == TKUI_OK &&
            tkui_on_event(editor, check_editor_value, status, NULL) == TKUI_OK;
