@@ -30,8 +30,11 @@ On Windows 7 SP1 x86 in QEMU, the SDK built from revision
 `9944809476886b55111db11dd31ad9cb85196582d8d21b0ef7aaa483c201df10` passed the SDL window,
 input, font, and modal checks and ran both installed SDK consumers. A PowerShell UI Automation
 client read and changed the UTF-8 demo's edit value and confirmed keyboard focus. The native
-file-dialog test crashed twice in `explorerframe.dll` with exception `0xc0000005`. Complete
-Windows 7 runtime acceptance and Windows Pinyin on mixed-DPI displays remain pending.
+file-dialog test crashed twice in `explorerframe.dll` with exception `0xc0000005`. A later
+manual run from an administrator command prompt in the same guest returned exit code 0
+with and without `--native`. The guest could not read `BUILD-INFO.txt` during that run,
+so the executable's identity and the reason for the different outcomes remain unverified.
+Complete Windows 7 runtime acceptance and Windows Pinyin on mixed-DPI displays remain pending.
 [Platform test procedures](docs/testing.md) · [IME acceptance](docs/ime-acceptance.md)
 
 ## 0.2 SDK baseline
