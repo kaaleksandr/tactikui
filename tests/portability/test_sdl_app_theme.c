@@ -179,22 +179,22 @@ typedef struct caption_pixels
 } caption_pixels;
 
 /**
- * @brief Captures the same button region before and after setting its caption.
+ * @brief Captures the same control region before and after setting its text.
  * @param window Borrowed visible fixture window, not NULL.
- * @param button Borrowed button with fixed layout dimensions, not NULL.
+ * @param control Borrowed button or edit line with fixed dimensions, not NULL.
  * @param pixels Writable pixel and mask buffer, not NULL.
  * @return Nonzero if the measured caption has visible glyphs and matches a partial repaint.
  */
-static int capture_caption(tkui_window *window, tkui_widget *button, caption_pixels *pixels)
+static int capture_caption(tkui_window *window, tkui_widget *control, caption_pixels *pixels)
 {
     SDL_Surface *surface;
     tkui_core_rect box;
     tkui_core_rect dirty;
-    if (tkui_set_text(button, L"") != TKUI_OK || !(surface = sprite_surface(window)))
+    if (tkui_set_text(control, L"") != TKUI_OK || !(surface = sprite_surface(window)))
     {
         return 0;
     }
-    box = button->state.layout_bounds;
+    box = control->state.layout_bounds;
     pixels->width = box.right - box.left;
     pixels->height = box.bottom - box.top;
     if (pixels->width <= 0 || pixels->width > CAPTION_TEST_WIDTH || pixels->height <= 0 ||
@@ -211,7 +211,7 @@ static int capture_caption(tkui_window *window, tkui_widget *button, caption_pix
                 sprite_surface_pixel(surface, box.left + x, box.top + y);
         }
     }
-    if (tkui_set_text(button, L"ÅgjyQ") != TKUI_OK || !(surface = sprite_surface(window)))
+    if (tkui_set_text(control, L"ÅgjyQ") != TKUI_OK || !(surface = sprite_surface(window)))
     {
         return 0;
     }
@@ -263,23 +263,23 @@ static int capture_caption(tkui_window *window, tkui_widget *button, caption_pix
 }
 
 /**
- * @brief Compares the actual compact caption pixels against the same text in a tall button.
+ * @brief Compares compact text pixels against the same text in a tall control.
  * @param window Borrowed visible fixture window, not NULL.
- * @param button Borrowed fixture button, not NULL.
+ * @param control Borrowed fixture button or edit line, not NULL.
  * @param height Compact height in DIPs, large enough to hold one line at the chosen font size.
  * @return No return value. Records glyph clipping, alignment and partial repaint failures.
  */
-static void check_caption_pair(tkui_window *window, tkui_widget *button, int height)
+static void check_caption_pair(tkui_window *window, tkui_widget *control, int height)
 {
     static caption_pixels compact, tall;
     tkui_layout layout = tkui_layout_default();
     layout.width = 160;
     layout.height = height;
     int compact_ok =
-        tkui_set_layout(button, &layout) == TKUI_OK && capture_caption(window, button, &compact);
+        tkui_set_layout(control, &layout) == TKUI_OK && capture_caption(window, control, &compact);
     layout.height = 68;
     int tall_ok =
-        tkui_set_layout(button, &layout) == TKUI_OK && capture_caption(window, button, &tall);
+        tkui_set_layout(control, &layout) == TKUI_OK && capture_caption(window, control, &tall);
     CHECK(compact_ok && tall_ok);
     if (compact_ok && tall_ok)
     {
@@ -298,17 +298,26 @@ static void check_caption_pair(tkui_window *window, tkui_widget *button, int hei
 }
 
 /**
- * @brief Exercises the shared button painting used by the C and C++ galleries.
+ * @brief Exercises control painting shared by the C and C++ galleries.
  * @param app Borrowed fixture application on the UI thread, not NULL.
+ * @param kind One of TKUI_BUTTON or TKUI_EDIT_LINE.
  * @return No return value. Creates and destroys a window and reports rendering failures.
  */
-static void preset_caption_pixels(tkui_app *app)
+static void preset_caption_pixels(tkui_app *app, tkui_widget_kind kind)
 {
     tkui_window *window = tkui_window_create(app, L"Theme caption pixels", 250, 150);
-    tkui_widget *button = tkui_button(tkui_window_root(window), L"Caption");
-    CHECK(window && button);
-    if (!window || !button)
+    CHECK(window);
+    if (!window)
     {
+        return;
+    }
+    tkui_widget *root = tkui_window_root(window);
+    tkui_widget *control =
+        kind == TKUI_BUTTON ? tkui_button(root, L"Caption") : tkui_edit_line(root, L"Caption");
+    CHECK(control);
+    if (!control)
+    {
+        tkui_window_destroy(window);
         return;
     }
     tkui_window_show(window);
@@ -319,8 +328,10 @@ static void preset_caption_pixels(tkui_app *app)
         {
             CHECK(tkui_app_set_preset(app, preset, mode) == TKUI_OK);
             app->state.high_contrast = 0;
-            window->size.display_scale = mode == TKUI_THEME_MODE_LIGHT ? 1.0f : 1.25f;
-            check_caption_pair(window, button, 26);
+            window->size.display_scale = 1.0f;
+            check_caption_pair(window, control, 26);
+            window->size.display_scale = 1.25f;
+            check_caption_pair(window, control, 26);
         }
     }
     tkui_style style = { 0 };
@@ -331,14 +342,14 @@ static void preset_caption_pixels(tkui_app *app)
     style.padding = 8;
     style.font_size = 22;
     style.font_italic = 1;
-    CHECK(tkui_set_style(button, &style) == TKUI_OK);
-    check_caption_pair(window, button, 36);
-    tkui_set_enabled(button, 0);
-    check_caption_pair(window, button, 36);
-    tkui_set_enabled(button, 1);
+    CHECK(tkui_set_style(control, &style) == TKUI_OK);
+    check_caption_pair(window, control, 36);
+    tkui_set_enabled(control, 0);
+    check_caption_pair(window, control, 36);
+    tkui_set_enabled(control, 1);
     tkui_theme_high_contrast(&app->state.effective_theme);
     app->state.high_contrast = 1;
-    check_caption_pair(window, button, 36);
+    check_caption_pair(window, control, 36);
     app->state.high_contrast = high_contrast;
     tkui_window_destroy(window);
 }
@@ -650,7 +661,8 @@ int main(void)
 #ifdef TACTIK_SDL_APP_TEXT
         sprite_themes(app);
         builtin_sprite_themes(app);
-        preset_caption_pixels(app);
+        preset_caption_pixels(app, TKUI_BUTTON);
+        preset_caption_pixels(app, TKUI_EDIT_LINE);
 #else
         {
             const tkui_sprite_theme sprites = { 0 };
