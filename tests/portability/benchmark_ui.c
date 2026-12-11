@@ -33,8 +33,20 @@ typedef enum benchmark_kind
     BENCH_EDITOR,
     BENCH_SPRITE_FULL,
     BENCH_SPRITE_PARTIAL,
-    BENCH_EDITOR_ACCESSIBLE
+    BENCH_EDITOR_ACCESSIBLE,
+    BENCH_EDITOR_LINES,
+    BENCH_EDITOR_LINES_ACCESSIBLE
 } benchmark_kind;
+
+/**
+ * @brief Identifies workloads that time publication to an active accessibility client.
+ * @param kind Workload selected by the command line.
+ * @return Nonzero if the workload requires an accessibility client.
+ */
+static int uses_accessibility(benchmark_kind kind)
+{
+    return kind == BENCH_EDITOR_ACCESSIBLE || kind == BENCH_EDITOR_LINES_ACCESSIBLE;
+}
 
 /**
  * @brief Reports the virtual model size.
@@ -112,7 +124,7 @@ static tkui_widget *prepare_scene(tkui_window *window, benchmark_kind kind, char
             return NULL;
         }
     }
-    else if (kind == BENCH_EDITOR || kind == BENCH_EDITOR_ACCESSIBLE)
+    else if (kind == BENCH_EDITOR || kind == BENCH_EDITOR_LINES || uses_accessibility(kind))
     {
         const char line[] = "int result = first_value + second_value; /* sample line */\n";
         const size_t line_bytes = sizeof(line) - 1;
@@ -180,11 +192,24 @@ static int run_iteration(tkui_window *window,
             return 0;
         }
     }
-    else if (kind == BENCH_EDITOR || kind == BENCH_EDITOR_ACCESSIBLE)
+    else if (kind == BENCH_EDITOR || kind == BENCH_EDITOR_LINES || uses_accessibility(kind))
     {
         const tkui_code_document *document = tkui_code_editor_document(control);
         size_t first = tkui_code_document_line_start(document, DOCUMENT_LINES / 2);
-        const tkui_code_text_edit edit = { first, first + 1, iteration % 2 ? "i" : "I" };
+        tkui_code_text_edit edit = { first, first + 1, iteration % 2 ? "i" : "I" };
+        if (kind == BENCH_EDITOR_LINES || kind == BENCH_EDITOR_LINES_ACCESSIBLE)
+        {
+            /* Alternate inserting and removing a line without growing the fixture. */
+            if (iteration % 2)
+            {
+                edit.text = "";
+            }
+            else
+            {
+                edit.last = first;
+                edit.text = "\n";
+            }
+        }
         if (tkui_code_editor_apply_edits(
                 control, &edit, 1, tkui_code_document_revision(document)) != TKUI_OK)
         {
@@ -208,7 +233,7 @@ static int run_iteration(tkui_window *window,
         return 0;
     }
 #ifdef TACTIK_ACCESSIBILITY
-    if (kind == BENCH_EDITOR_ACCESSIBLE)
+    if (uses_accessibility(kind))
     {
         Uint64 start = SDL_GetPerformanceCounter();
         int published = tkui_accessibility_update(window);
@@ -285,9 +310,13 @@ static int wait_for_accessibility(tkui_window *window)
  */
 int main(int argc, char **argv)
 {
-    const char *names[] = {
-        "list", "editor", "sprite-full", "sprite-partial", "editor-accessible"
-    };
+    const char *names[] = { "list",
+                            "editor",
+                            "sprite-full",
+                            "sprite-partial",
+                            "editor-accessible",
+                            "editor-lines",
+                            "editor-lines-accessible" };
     int kind = 0;
     while (argc == 2 && kind < (int)(sizeof(names) / sizeof(*names)) &&
            strcmp(argv[1], names[kind]))
@@ -296,7 +325,8 @@ int main(int argc, char **argv)
     }
     if (argc != 2 || kind == (int)(sizeof(names) / sizeof(*names)))
     {
-        fputs("Usage: benchmark_ui list|editor|sprite-full|sprite-partial|editor-accessible\n",
+        fputs("Usage: benchmark_ui list|editor|sprite-full|sprite-partial|editor-accessible"
+              "|editor-lines|editor-lines-accessible\n",
               stderr);
         return 2;
     }
@@ -317,7 +347,7 @@ int main(int argc, char **argv)
             tkui_window_show(window);
             SDL_PumpEvents();
             const double milliseconds = 1000.0 / (double)SDL_GetPerformanceFrequency();
-            result = kind == BENCH_EDITOR_ACCESSIBLE && !wait_for_accessibility(window);
+            result = uses_accessibility((benchmark_kind)kind) && !wait_for_accessibility(window);
             for (int index = 0; !result && index < WARMUP_COUNT + SAMPLE_COUNT; ++index)
             {
                 Uint64 start = SDL_GetPerformanceCounter();
@@ -348,7 +378,7 @@ int main(int argc, char **argv)
                        (samples[SAMPLE_COUNT / 2 - 1] + samples[SAMPLE_COUNT / 2]) / 2.0,
                        samples[(SAMPLE_COUNT * 95 + 99) / 100 - 1],
                        peak_memory_kib());
-                if (kind == BENCH_EDITOR_ACCESSIBLE)
+                if (uses_accessibility((benchmark_kind)kind))
                 {
                     qsort(accessibility_samples,
                           SAMPLE_COUNT,

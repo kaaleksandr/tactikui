@@ -136,13 +136,15 @@ Windows x86, use the same Visual Studio developer environment as the SDK build.
 cmake --build build/sdl --target benchmark_ui
 build/sdl/tests/portability/benchmark_ui list
 build/sdl/tests/portability/benchmark_ui editor
+build/sdl/tests/portability/benchmark_ui editor-lines
 build/sdl/tests/portability/benchmark_ui sprite-full
 build/sdl/tests/portability/benchmark_ui sprite-partial
 ```
 
 On Windows, substitute `build/x86` or `build/x64` and add `.exe` to the executable name.
 Each invocation creates an 800 × 600 DIP window. `list` scrolls a virtual table of one
-million rows. `editor` replaces a character in the middle of a 50,000-line document. The
+million rows. `editor` replaces a character in the middle of a 50,000-line document.
+`editor-lines` alternates inserting and removing a blank line at the same position. The
 sprite workloads paint the same Classic-styled grid with either the full window or one
 button invalidated. The CSV includes the physical window size, median and 95th-percentile
 update-and-present durations in milliseconds, and peak process resident memory in KiB.
@@ -154,7 +156,9 @@ for all samples. This workload includes the accessibility snapshot and event pub
 measured update. Save separate CSV results for Windows x86, X11 and Wayland and compare them to the
 `editor` workload on the same host and scale. The standard error summary reports the median and
 95th-percentile time spent publishing accessibility, including snapshot construction and adapter
-notification. The CSV still reports the duration of the entire update.
+notification. Use `editor-lines-accessible` with the same client and compare it to `editor-lines`
+to measure updates that change the document's line count. The CSV reports the duration of the
+entire update. [Code editor in the gallery](components.md#code-editing)
 
 [Classic sprite gallery preview](media/classic-sprites.png)
 
