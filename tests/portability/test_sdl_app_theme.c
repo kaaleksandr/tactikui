@@ -240,9 +240,9 @@ static int capture_caption(tkui_window *window, tkui_widget *button, caption_pix
         return 0;
     }
     dirty = (tkui_core_rect){ box.left + pixels->width / 3,
-                             box.top + pixels->first,
-                             box.right - pixels->width / 3,
-                             box.top + pixels->last };
+                              box.top + pixels->first,
+                              box.right - pixels->width / 3,
+                              box.top + pixels->last };
     if (tkui_sdl_canvas_invalidate(window->canvas, &dirty) != TKUI_SDL_OK ||
         !(surface = sprite_surface(window)))
     {
@@ -275,10 +275,11 @@ static void check_caption_pair(tkui_window *window, tkui_widget *button, int hei
     tkui_layout layout = tkui_layout_default();
     layout.width = 160;
     layout.height = height;
-    int compact_ok = tkui_set_layout(button, &layout) == TKUI_OK &&
-                     capture_caption(window, button, &compact);
+    int compact_ok =
+        tkui_set_layout(button, &layout) == TKUI_OK && capture_caption(window, button, &compact);
     layout.height = 68;
-    int tall_ok = tkui_set_layout(button, &layout) == TKUI_OK && capture_caption(window, button, &tall);
+    int tall_ok =
+        tkui_set_layout(button, &layout) == TKUI_OK && capture_caption(window, button, &tall);
     CHECK(compact_ok && tall_ok);
     if (compact_ok && tall_ok)
     {

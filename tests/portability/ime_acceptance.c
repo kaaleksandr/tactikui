@@ -143,7 +143,16 @@ static tkui_window *ime_create(tkui_app *app)
         {
             return NULL;
         }
-        bounds = (tkui_rect){ caret.x, caret.y, caret.width, caret.height };
+        /* READY describes both fixtures in logical client coordinates. */
+        float scale = SDL_GetWindowDisplayScale(tkui_native_handle(window));
+        if (scale <= 0.0f)
+        {
+            return NULL;
+        }
+        bounds.x = (int)SDL_roundf(caret.x / scale);
+        bounds.y = (int)SDL_roundf(caret.y / scale);
+        bounds.width = (int)SDL_roundf((caret.x + caret.width) / scale) - bounds.x;
+        bounds.height = (int)SDL_roundf((caret.y + caret.height) / scale) - bounds.y;
     }
     else
     {
