@@ -239,29 +239,66 @@ static int compare_source_rows(const void *first, const void *second)
 }
 
 /**
- * @brief Positions a list row or header using the geometry of the painted viewport.
+ * @brief Positions a list row, cell or header using the geometry of the painted viewport.
  * @param node Borrowed live list, not NULL.
  * @param item Borrowed semantic node under construction, not NULL.
  * @param row Zero-based row, or -1 for a header.
  * @param column Zero-based logical column.
+ * @param part Which part of the list to locate.
  * @return No return value. Offscreen items keep their default bounds.
  */
 static void set_list_bounds(const tkui_widget *node,
                             accesskit_node_builder *item,
                             int row,
-                            int column)
+                            int column,
+                            tkui_list_view_hit_part part)
 {
     tkui_pixel_rect box;
-    if (tkui_sdl_list_view_rect(node->list->view,
-                                row,
-                                column,
-                                row < 0 ? TKUI_LIST_VIEW_HIT_HEADER : TKUI_LIST_VIEW_HIT_ROW,
-                                &box) == TKUI_OK)
+    if (tkui_sdl_list_view_rect(node->list->view, row, column, part, &box) == TKUI_OK)
     {
         double x = (double)node->state.layout_bounds.left + box.x;
         double y = (double)node->state.layout_bounds.top + box.y;
         accesskit_rect bounds = { x, y, x + box.width, y + box.height };
         accesskit_node_builder_set_bounds(item, bounds);
+    }
+}
+
+/**
+ * @brief Publishes the cached virtual cells in visual column order.
+ * @param node Borrowed live list, not NULL.
+ * @param row Borrowed row builder, not NULL.
+ * @param update Borrowed snapshot which takes ownership of built nodes, not NULL.
+ * @param ids Borrowed IDs indexed by logical column, with 0 for a new cell.
+ * @param position Zero-based absolute row index in the source.
+ * @return No return value. Columns with no cached text are omitted.
+ */
+static void add_source_cells(tkui_widget *node,
+                             accesskit_node_builder *row,
+                             accesskit_tree_update *update,
+                             uint64_t *ids,
+                             int position)
+{
+    tkui_sdl_app_list *list = node->list;
+    for (int visual = 0; visual < list->model.column_count; ++visual)
+    {
+        int column = list->model.columns[visual].order;
+        const char *text = tkui_sdl_list_view_virtual_cell(list->view, position, column);
+        if (!text)
+        {
+            continue;
+        }
+        if (!ids[column])
+        {
+            ids[column] = ++node->state.app->last_semantic_id;
+        }
+        accesskit_node_builder *cell = accesskit_node_builder_new(ACCESSKIT_ROLE_CELL);
+        accesskit_node_builder_set_name(cell, text);
+        accesskit_node_builder_set_description(cell, list->model.columns[column].text);
+        accesskit_node_builder_set_row_index(cell, (size_t)position);
+        accesskit_node_builder_set_column_index(cell, (size_t)visual);
+        set_list_bounds(node, cell, position, column, TKUI_LIST_VIEW_HIT_CELL);
+        accesskit_node_builder_push_child(row, ids[column]);
+        accesskit_tree_update_push_node(update, ids[column], accesskit_node_builder_build(cell));
     }
 }
 
@@ -278,17 +315,21 @@ static void add_source_rows(tkui_widget *node,
 {
     tkui_sdl_app_list *list = node->list;
     tkui_sdl_list_semantic_row *rows = NULL;
+    int columns = list->model.column_count;
     int first, end, count = 0;
     tkui_sdl_list_view_visible_rows(list->view, &first, &end);
-    if (end > first && (size_t)(end - first) <= SIZE_MAX / sizeof(*rows))
+    size_t visible = (size_t)(end - first);
+    if (visible && visible <= SIZE_MAX / sizeof(*rows) &&
+        (size_t)columns <= (SIZE_MAX / visible - sizeof(*rows)) / sizeof(uint64_t))
     {
-        rows = tkui_alloc((size_t)(end - first) * sizeof(*rows));
+        rows = tkui_alloc(visible * (sizeof(*rows) + (size_t)columns * sizeof(uint64_t)));
     }
     if (rows)
     {
         for (int position = first; position < end; ++position)
         {
-            tkui_sdl_list_semantic_row row = { 0, 0 };
+            uint64_t *cells = (uint64_t *)(rows + visible) + (size_t)count * columns;
+            tkui_sdl_list_semantic_row row = { 0, 0, cells };
             int selected;
             const char *name =
                 tkui_sdl_list_view_virtual_row(list->view, position, &row.source_id, &selected);
@@ -297,6 +338,7 @@ static void add_source_rows(tkui_widget *node,
             {
                 continue;
             }
+            memset(cells, 0, (size_t)columns * sizeof(*cells));
             if (list->semantic_source_count)
             {
                 tkui_sdl_list_semantic_row *previous = bsearch(&row,
@@ -304,9 +346,13 @@ static void add_source_rows(tkui_widget *node,
                                                                (size_t)list->semantic_source_count,
                                                                sizeof(*rows),
                                                                compare_source_rows);
-                if (previous)
+                if (previous && previous->semantic_id)
                 {
                     row.semantic_id = previous->semantic_id;
+                    int shared = columns < list->semantic_source_columns
+                                     ? columns
+                                     : list->semantic_source_columns;
+                    memcpy(cells, previous->cells, (size_t)shared * sizeof(*cells));
                     /* A malformed source returning duplicate IDs must still produce a valid tree. */
                     previous->semantic_id = 0;
                 }
@@ -323,7 +369,8 @@ static void add_source_rows(tkui_widget *node,
             accesskit_node_builder_add_action(item, ACCESSKIT_ACTION_DEFAULT);
             accesskit_node_builder_set_default_action_verb(item,
                                                            ACCESSKIT_DEFAULT_ACTION_VERB_SELECT);
-            set_list_bounds(node, item, position, 0);
+            set_list_bounds(node, item, position, 0, TKUI_LIST_VIEW_HIT_ROW);
+            add_source_cells(node, item, update, cells, position);
             accesskit_node_builder_push_child(parent, row.semantic_id);
             accesskit_tree_update_push_node(
                 update, row.semantic_id, accesskit_node_builder_build(item));
@@ -333,6 +380,7 @@ static void add_source_rows(tkui_widget *node,
     tkui_free(list->semantic_source_rows);
     list->semantic_source_rows = rows;
     list->semantic_source_count = count;
+    list->semantic_source_columns = columns;
 
     /* A finite set of actions lets clients reach new rows without materializing the source. */
     for (int forward = 0; end > first && forward < 2; ++forward)
@@ -416,7 +464,11 @@ static void add_list(tkui_widget *node,
                 accesskit_node_builder_set_default_action_verb(
                     item, ACCESSKIT_DEFAULT_ACTION_VERB_SELECT);
             }
-            set_list_bounds(node, item, headers ? -1 : position, column);
+            set_list_bounds(node,
+                            item,
+                            headers ? -1 : position,
+                            column,
+                            headers ? TKUI_LIST_VIEW_HIT_HEADER : TKUI_LIST_VIEW_HIT_ROW);
             accesskit_node_builder_push_child(parent, *id);
             accesskit_tree_update_push_node(update, *id, accesskit_node_builder_build(item));
         }

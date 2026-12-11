@@ -87,6 +87,15 @@ const char *tkui_sdl_list_view_virtual_row(const tkui_sdl_list_view *view,
                                            tkui_list_view_item_id *id,
                                            int *selected);
 
+/**
+ * @brief Reads a virtual cell from the published viewport without calling its data source.
+ * @param view Borrowed snapshot or NULL.
+ * @param row Zero-based absolute row index.
+ * @param column Zero-based logical column index.
+ * @return Borrowed UTF-8 until the view changes, or NULL if the cell is outside the snapshot.
+ */
+const char *tkui_sdl_list_view_virtual_cell(const tkui_sdl_list_view *view, int row, int column);
+
 /** @brief Hit testing result: row/column -1 out of data, header distinguishes header. */
 typedef struct tkui_sdl_list_hit
 {

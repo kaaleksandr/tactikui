@@ -79,17 +79,25 @@ def inspect_form(app):
     wait_for(lambda: slider.currentValue == 7)
     print("AT-SPI toggle, radio group and range passed", flush=True)
     virtual_paris, virtual_rome = named("Virtual Paris"), named("Virtual Rome")
+    italy = named("Italy")
+    assert italy.parent == virtual_rome and italy.getRole() == pyatspi.ROLE_TABLE_CELL
+    assert italy.description == "Country"
+    assert named("Country").getRole() in (pyatspi.ROLE_COLUMN_HEADER,
+                                         pyatspi.ROLE_TABLE_COLUMN_HEADER)
+    assert virtual_rome[0].name == "Virtual Rome"
     assert virtual_paris.getIndexInParent() < virtual_rome.getIndexInParent()
     virtual_rome.queryAction().doAction(0)
     wait_for(lambda: virtual_rome.getState().contains(pyatspi.STATE_SELECTED))
     named("Reorder virtual rows").queryAction().doAction(0)
     wait_for(lambda: virtual_rome.getIndexInParent() < virtual_paris.getIndexInParent())
     assert virtual_rome.getState().contains(pyatspi.STATE_SELECTED)
+    assert virtual_rome[0] == italy
     named("Show next rows").queryAction().doAction(0)
     wait_for(lambda: not named("Virtual Rome"))
     named("Show previous rows").queryAction().doAction(0)
     returned = wait_for(lambda: named("Virtual Rome"))
     assert returned.getState().contains(pyatspi.STATE_SELECTED)
+    assert returned[0].name == "Italy"
     branch = named("Project files")
     assert branch.getRole() == pyatspi.ROLE_TREE_ITEM and not named("Source file")
     branch.queryAction().doAction(0)

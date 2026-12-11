@@ -60,23 +60,22 @@ static int virtual_find(tkui_list_view_item_id id, void *context)
 }
 
 /**
- * @brief Supplies names for the virtual rows used by the native accessibility client.
+ * @brief Supplies city and country text for the virtual accessibility fixture.
  * @param index Zero-based source index.
- * @param column Zero-based column, unused in the one-column fixture.
+ * @param column Zero-based column, with city at 0 and country at 1.
  * @param context Borrowed form, not NULL.
  * @return Borrowed static wide cell text.
  */
 static const wchar_t *virtual_text(int index, int column, void *context)
 {
-    (void)column;
     switch (virtual_id(index, context))
     {
         case 1:
-            return L"Virtual Paris";
+            return column == 0 ? L"Virtual Paris" : L"France";
         case 2:
-            return L"Virtual Rome";
+            return column == 0 ? L"Virtual Rome" : L"Italy";
         default:
-            return L"Virtual row";
+            return column == 0 ? L"Virtual row" : L"Other country";
     }
 }
 
@@ -113,6 +112,8 @@ static void handle_command(tkui_event *event, void *context)
     else if (event->source == form->reorder)
     {
         form->reversed = !form->reversed;
+        const int order[] = { form->reversed, !form->reversed };
+        tkui_list_view_set_column_order(form->virtual_table, order, 2);
         tkui_list_view_refresh_data(form->virtual_table);
         tkui_list_view_ensure_visible(form->virtual_table, 0);
     }
@@ -284,6 +285,8 @@ int main(void)
             tkui_set_layout(form.virtual_table, &layout) == TKUI_OK &&
             tkui_list_view_set_view(form.virtual_table, TKUI_LIST_VIEW_DETAILS) == TKUI_OK &&
             tkui_list_view_add_column(form.virtual_table, L"Virtual city", 160, TKUI_TEXT_LEFT) ==
+                TKUI_OK &&
+            tkui_list_view_add_column(form.virtual_table, L"Country", 100, TKUI_TEXT_LEFT) ==
                 TKUI_OK &&
             tkui_list_view_set_data_source(form.virtual_table, &source) == TKUI_OK &&
             build_editor_tab(root))

@@ -671,6 +671,24 @@ const char *tkui_sdl_list_view_virtual_row(const tkui_sdl_list_view *view,
 }
 
 /**
+ * @brief Reads a virtual cell from the published viewport without calling its data source.
+ * @param view Borrowed snapshot or NULL.
+ * @param row Zero-based absolute row index.
+ * @param column Zero-based logical column index.
+ * @return Borrowed UTF-8 until the view changes, or NULL if the cell is outside the snapshot.
+ */
+const char *tkui_sdl_list_view_virtual_cell(const tkui_sdl_list_view *view, int row, int column)
+{
+    if (!view || !view->virtual_rows || row < view->first_row ||
+        row - view->first_row >= view->stored_rows || column < 0 || column >= view->cell_columns)
+    {
+        return NULL;
+    }
+    return tkui_label_model_text(
+        view->cells[(size_t)(row - view->first_row) * view->cell_columns + column].model);
+}
+
+/**
  * @brief Releases the range array and cells that are missing from the saved range.
  * @param range The borrowed owner of the released arrays, not NULL; suppose incomplete.
  * @param keep Snapshot with borrowed cells of common rows, not NULL; remains owner.

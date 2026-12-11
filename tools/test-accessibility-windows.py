@@ -214,10 +214,19 @@ def check_form(uia, executable):
 
 
 def check_virtual_table(uia, window):
-    """Verify row identity after reordering and selection after paging through UIA."""
+    """Verify table cells, stable identity under reordering, and selection after paging.
+
+    @param uia Connected test client.
+    @param window Borrowed root element of the fixture.
+    @return None on success. Raises when the UIA tree diverges.
+    """
     walker = uia.client.ControlViewWalker
     paris = wait(lambda: uia.named(window, "Virtual Paris"), "virtual Paris row")
     rome = wait(lambda: uia.named(window, "Virtual Rome"), "virtual Rome row")
+    italy = uia.named(rome, "Italy")
+    assert italy.CurrentHelpText == "Country"
+    assert uia.named(window, "Country").CurrentControlType == uia.api.UIA_HeaderItemControlTypeId
+    assert walker.GetFirstChildElement(rome).CurrentName == "Virtual Rome"
     selection = uia.pattern(rome, "SelectionItem")
     selection.Select()
     wait(lambda: selection.CurrentIsSelected, "virtual row selection")
@@ -232,12 +241,14 @@ def check_virtual_table(uia, window):
     wait(reordered, "virtual row reorder")
     assert selection.CurrentIsSelected
     assert uia.client.CompareElements(rome, uia.named(window, "Virtual Rome"))
+    assert uia.client.CompareElements(italy, walker.GetFirstChildElement(rome))
     uia.pattern(uia.named(window, "Show next rows"), "Invoke").Invoke()
     wait(lambda: not uia.named(window, "Virtual Rome"), "next page of virtual rows")
     uia.pattern(uia.named(window, "Show previous rows"), "Invoke").Invoke()
     returned = wait(lambda: uia.named(window, "Virtual Rome"), "previous page of virtual rows")
     if not uia.pattern(returned, "SelectionItem").CurrentIsSelected:
         raise ValueError("Paging lost virtual row selection.")
+    assert uia.named(returned, "Italy").CurrentHelpText == "Country"
 
 
 def check_editor_tab(uia, window):
