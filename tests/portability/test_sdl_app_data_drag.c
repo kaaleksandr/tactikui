@@ -1817,9 +1817,9 @@ static int focus_native_source(SDL_Window *window)
  * @param classic Non-zero values are checked by classic ABI, otherwise UTF-8.
  * @param outcome Zero checks DROP, 1 exit, 2 close from ENTER, 3 close from DROP, 4 error
  *     native-coordinates with undo, 5 first MOVE directly into a foreign window.
- * @return Returns nothing; native messages are addressed to their own windows, memory is checked.
+ * @return Nonzero if the native setup succeeded. Assertions report any routing failure.
  */
-static void native_capture_case(tkui_app *app, int classic, int outcome)
+static int native_capture_case(tkui_app *app, int classic, int outcome)
 {
 #ifdef _WIN32
     drag_scene scene;
@@ -1829,25 +1829,27 @@ static void native_capture_case(tkui_app *app, int classic, int outcome)
     POINT point = { 0, 0 };
     RECT bounds;
     int source_x, source_y, target_x, target_y;
+    int captured = 0;
     if (!create_scene(&scene, app, TKUI_LIST_BOX, classic, 0))
     {
         destroy_scene(&scene);
-        return;
+        return 0;
     }
     source_native = (SDL_Window *)tkui_native_handle(scene.window);
     source_handle = (HWND)SDL_GetPointerProperty(
         SDL_GetWindowProperties(source_native), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
     if (!source_handle)
     {
+        CHECK(source_handle);
         destroy_scene(&scene);
-        return;
+        return 0;
     }
     receiver = tkui_window_create_utf8(app, "Native captured receiver", 320, 180);
     CHECK(receiver);
     if (!receiver)
     {
         destroy_scene(&scene);
-        return;
+        return 0;
     }
     scene.target = tkui_label_utf8(receiver, "Native drop");
     CHECK(scene.target);
@@ -1878,7 +1880,13 @@ static void native_capture_case(tkui_app *app, int classic, int outcome)
         CHECK(SetWindowPos(source_handle, HWND_TOPMOST, 20, 40, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE));
         CHECK(SetWindowPos(
             receiver_handle, HWND_TOPMOST, 720, 40, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE));
-        CHECK(focus_native_source(source_native));
+        int focused = focus_native_source(source_native);
+        if (!focused)
+        {
+            fprintf(stderr, "Native drag requires foreground focus on an interactive desktop.\n");
+            CHECK(focused);
+            goto cleanup;
+        }
         source_point(&scene, 0, &source_x, &source_y);
         /* First read the creation/focus: pump checks the buttons with the real async key state. */
         SDL_PumpEvents();
@@ -1889,7 +1897,13 @@ static void native_capture_case(tkui_app *app, int classic, int outcome)
         (void)SendMessageW(
             source_handle, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(source_x, source_y));
         /* The synthetic DOWN does not hold the physical button; we request an explicit SDL capture. */
-        CHECK(SDL_CaptureMouse(true));
+        captured = SDL_CaptureMouse(true);
+        CHECK(captured);
+        if (!captured)
+        {
+            (void)SendMessageW(source_handle, WM_LBUTTONUP, 0, MAKELPARAM(0, 0));
+            goto cleanup;
+        }
         SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
         CHECK(begin(&scene, 0, 0) == TKUI_OK);
         if (outcome != 5)
@@ -1964,15 +1978,18 @@ static void native_capture_case(tkui_app *app, int classic, int outcome)
         (void)SendMessageW(source_handle, WM_LBUTTONUP, 0, MAKELPARAM(0, 0));
         CHECK(SDL_CaptureMouse(false));
     }
+cleanup:
     if (!receiver->state.dead)
     {
         tkui_window_destroy(receiver);
     }
     destroy_scene(&scene);
+    return captured;
 #else
     (void)app;
     (void)classic;
     (void)outcome;
+    return 1;
 #endif
 }
 
@@ -2008,11 +2025,12 @@ int main(int argc, char **argv)
             interwindow_cases(app);
             {
                 int classic, outcome;
-                for (classic = 0; classic < 2; ++classic)
+                int native_ready = 1;
+                for (classic = 0; classic < 2 && native_ready; ++classic)
                 {
-                    for (outcome = 0; outcome < 6; ++outcome)
+                    for (outcome = 0; outcome < 6 && native_ready; ++outcome)
                     {
-                        native_capture_case(app, classic, outcome);
+                        native_ready = native_capture_case(app, classic, outcome);
                     }
                 }
             }
