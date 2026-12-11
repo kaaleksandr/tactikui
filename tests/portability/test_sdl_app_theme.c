@@ -164,7 +164,7 @@ static tkui_color sprite_pixel(tkui_window *window)
 }
 
 /**
- * @brief Checks primary caption contrast on a bright sprite through a one-pixel repaint.
+ * @brief Checks compact primary caption contrast on a bright sprite through a one-pixel repaint.
  * @param window Borrowed visible fixture window; not NULL.
  * @param atlas Borrowed RGBA PNG whose second pixel is opaque cyan; not NULL.
  * @param size Encoded atlas size in bytes.
@@ -190,7 +190,7 @@ static void sprite_button_caption(tkui_window *window, const unsigned char *atla
         return;
     }
     layout.width = 120;
-    layout.height = 40;
+    layout.height = 24;
     CHECK(tkui_set_layout(button, &layout) == TKUI_OK);
     CHECK(tkui_button_set_variant(button, TKUI_BUTTON_PRIMARY) == TKUI_OK);
     CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_OK);
@@ -212,6 +212,12 @@ static void sprite_button_caption(tkui_window *window, const unsigned char *atla
                 tkui_core_rect dirty = { x, y, x + 1, y + 1 };
                 CHECK(tkui_sdl_canvas_invalidate(window->canvas, &dirty) == TKUI_SDL_OK);
                 CHECK(sprite_surface_pixel(sprite_surface(window), x, y) == pixel);
+                app->state.high_contrast = 1;
+                CHECK(tkui_sdl_canvas_invalidate(window->canvas, NULL) == TKUI_SDL_OK);
+                CHECK(sprite_surface_pixel(
+                          sprite_surface(window), bounds.left + 1, bounds.top + 1) != fill);
+                app->state.high_contrast = 0;
+                CHECK(tkui_sdl_canvas_invalidate(window->canvas, NULL) == TKUI_SDL_OK);
                 return;
             }
         }
@@ -301,6 +307,7 @@ static void sprite_themes(tkui_app *app)
     tkui_widget *root;
     const tkui_color composed = 0x804030u;
     int high_contrast;
+    float display_scale;
     size_t live;
 
     tkui_theme_light(&theme);
@@ -372,7 +379,12 @@ static void sprite_themes(tkui_app *app)
     CHECK(sprite_pixel(window) == theme.background);
     CHECK(tkui_app_set_sprite_theme(app, &sprites) == TKUI_OK);
     CHECK(sprite_pixel(window) == composed);
+    display_scale = window->size.display_scale;
+    window->size.display_scale = 1.0f;
     sprite_button_caption(window, encoded, sizeof(encoded));
+    window->size.display_scale = 1.25f;
+    sprite_button_caption(window, encoded, sizeof(encoded));
+    window->size.display_scale = display_scale;
     app->state.high_contrast = high_contrast;
     tkui_window_destroy(window);
 }
