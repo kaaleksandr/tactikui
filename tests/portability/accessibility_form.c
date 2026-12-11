@@ -2,6 +2,7 @@
 #include <tactik/tui.h>
 #include <tactik/tkui_code_editor.h>
 #include <limits.h>
+#include <string.h>
 #include <wchar.h>
 
 /** @brief Borrowing windows and table live until the application exits the cycle. */
@@ -122,7 +123,29 @@ static void handle_command(tkui_event *event, void *context)
 }
 
 /**
- * @brief Adds a two-page tab view with a named multiline custom editor.
+ * @brief Confirms that an accessibility action reached the CodeEditor document model.
+ * @param event Borrowed editor event, not NULL.
+ * @param context Borrowed status label, alive while the editor is registered.
+ * @return No return value. Updates the status label after the expected edit.
+ */
+static void check_editor_value(tkui_event *event, void *context)
+{
+    static const char expected[] = "updated\ncode";
+    if (event->type == TKUI_CHANGE)
+    {
+        const tkui_code_document *document = tkui_code_editor_document(event->source);
+        char text[sizeof(expected) - 1];
+        if (tkui_code_document_length(document) == sizeof(text) &&
+            tkui_code_document_read(document, 0, text, sizeof(text)) == sizeof(text) &&
+            !memcmp(text, expected, sizeof(text)))
+        {
+            tkui_set_text(context, L"Code value updated");
+        }
+    }
+}
+
+/**
+ * @brief Adds a two-page tab view with a named multiline custom editor and a change indicator.
  * @param root Borrowed live owner of the test controls, not NULL.
  * @return Nonzero if the tab view and editor were prepared successfully.
  */
@@ -133,11 +156,13 @@ static int build_editor_tab(tkui_widget *root)
     tkui_widget *second = tkui_tab_view_add_item(tabs, L"Editor tab");
     tkui_widget *label = tkui_label(second, L"Code input");
     tkui_widget *editor = tkui_code_editor_utf8(second, "first\nsecond");
+    tkui_widget *status = tkui_label(second, L"Original code value");
     tkui_layout layout = tkui_layout_default();
     layout.height = 140;
-    return first && second && label && editor && tkui_label(first, L"Summary content") &&
+    return first && second && label && editor && status && tkui_label(first, L"Summary content") &&
            tkui_set_layout(tabs, &layout) == TKUI_OK &&
-           tkui_set_labelled_by(editor, label) == TKUI_OK;
+           tkui_set_labelled_by(editor, label) == TKUI_OK &&
+           tkui_on_event(editor, check_editor_value, status, NULL) == TKUI_OK;
 }
 
 /**

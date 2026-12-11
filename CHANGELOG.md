@@ -6,6 +6,7 @@
 - Added the Tactical preset with light, dark and system modes.
 - Added the Neumorphic preset and `componentsdemo`. The new `surface_effect` field in `tkui_theme` and `tkui_theme_utf8` requires rebuilding consumers when upgrading the SDK.
 - Added sprite themes for SDL components, including embedded Sample and light and dark Classic atlases. Applications can load custom PNG atlases and UTF-8 region maps. The C and C++ examples show how to apply embedded and file-backed themes. [Sprite themes](docs/integration.md#sprite-themes)
+- The accessibility tree exposes visible virtual ListView rows, selectable TabView headers and CodeEditor document values. [Application integration](docs/integration.md#dialogs-and-accessible-forms)
 - Updated the color picker and the focus indicator. High contrast still uses a solid focus indicator with system colors.
 - Added Theme Designer, which previews and saves themes and exports C99 and C++14 source.
 - Added 43 focused component examples, plus gallery and application examples with recorded demonstrations.
