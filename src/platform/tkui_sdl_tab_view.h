@@ -91,6 +91,17 @@ tkui_status tkui_sdl_tab_view_metrics(const tkui_sdl_tab_view *view,
                                       int *scroll);
 
 /**
+ * @brief Reads the visible part of a tab header for the accessibility tree.
+ * @param view Borrowed strip snapshot or NULL.
+ * @param index Zero-based logical tab index.
+ * @param result Required output in window framebuffer pixels, preserved on failure.
+ * @return Nonzero if the header intersects the viewport, zero otherwise.
+ */
+int tkui_sdl_tab_view_header_bounds(const tkui_sdl_tab_view *view,
+                                    int index,
+                                    tkui_core_rect *result);
+
+/**
  * @brief Calculates the page area for the already measured fonts for the test layout of the tree.
  * @param view A ready, non-NULL, unchangeable snapshot; no source pages needed.
  * @param bounds Borrowed ordered borders, not NULL; sides 0..32767 pixels.

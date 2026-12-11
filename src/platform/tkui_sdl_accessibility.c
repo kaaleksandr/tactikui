@@ -4,6 +4,8 @@
 #include "tkui_sdl_app_button_internal.h"
 #include "tkui_sdl_app_edit_internal.h"
 #include "tkui_sdl_app_list_internal.h"
+#include "tkui_sdl_app_tab_internal.h"
+#include "tkui_sdl_code_editor.h"
 #include "../core/tkui_unicode_internal.h"
 #include "../core/tkui_word.h"
 #include <tactik/tkui_utf8.h>
@@ -453,6 +455,10 @@ static accesskit_role widget_role(const tkui_widget *node)
         case TKUI_EDIT_LINE:
             return tkui_edit_model_is_password(node->edit->model) ? ACCESSKIT_ROLE_PASSWORD_INPUT
                                                                   : ACCESSKIT_ROLE_TEXT_INPUT;
+        case TKUI_CODE_EDITOR:
+            return ACCESSKIT_ROLE_MULTILINE_TEXT_INPUT;
+        case TKUI_TAB_VIEW_ITEM:
+            return ACCESSKIT_ROLE_TAB_PANEL;
         case TKUI_CHECKBOX:
             return ACCESSKIT_ROLE_CHECK_BOX;
         case TKUI_RADIO_BUTTON:
@@ -484,6 +490,88 @@ static accesskit_role widget_role(const tkui_widget *node)
             return ACCESSKIT_ROLE_IMAGE;
         default:
             return node->button ? ACCESSKIT_ROLE_BUTTON : ACCESSKIT_ROLE_GENERIC_CONTAINER;
+    }
+}
+
+/**
+ * @brief Publishes the strip and its headers independently of the active content panel.
+ * @param node Borrowed live tab view, not NULL.
+ * @param parent Borrowed builder for the tab view, not NULL.
+ * @param update Borrowed tree update that takes ownership of built headers, not NULL.
+ * @return No return value. An offscreen header can still be selected by a client.
+ */
+static void add_tabs(tkui_widget *node,
+                     accesskit_node_builder *parent,
+                     accesskit_tree_update *update)
+{
+    const uint64_t strip_id = semantic_id(node, 1);
+    accesskit_node_builder *strip = accesskit_node_builder_new(ACCESSKIT_ROLE_TAB_LIST);
+    tkui_tab_layout layout;
+    int scroll, index = 0;
+    if (tkui_sdl_tab_view_metrics(node->tab->view, &layout, &scroll) == TKUI_OK)
+    {
+        accesskit_rect bounds = {
+            layout.strip.left, layout.strip.top, layout.strip.right, layout.strip.bottom
+        };
+        accesskit_node_builder_set_bounds(strip, bounds);
+    }
+    for (tkui_widget *page = node->state.first_child; page; page = page->state.next, ++index)
+    {
+        accesskit_node_builder *header;
+        tkui_core_rect box;
+        uint64_t id;
+        if (page->state.kind != TKUI_TAB_VIEW_ITEM || !page->state.visible || page->state.dead)
+        {
+            continue;
+        }
+        id = semantic_id(page, 1);
+        header = accesskit_node_builder_new(ACCESSKIT_ROLE_TAB);
+        accesskit_node_builder_set_name(header, tkui_sdl_app_widget_text(page));
+        accesskit_node_builder_set_selected(header, index == node->state.tab_view.current);
+        accesskit_node_builder_add_action(header, ACCESSKIT_ACTION_FOCUS);
+        accesskit_node_builder_add_action(header, ACCESSKIT_ACTION_DEFAULT);
+        accesskit_node_builder_set_default_action_verb(header,
+                                                       ACCESSKIT_DEFAULT_ACTION_VERB_SELECT);
+        if (!tkui_core_tree_enabled(&tkui_sdl_app_tree, page))
+        {
+            accesskit_node_builder_set_disabled(header);
+        }
+        if (tkui_sdl_tab_view_header_bounds(node->tab->view, index, &box))
+        {
+            accesskit_rect bounds = { box.left, box.top, box.right, box.bottom };
+            accesskit_node_builder_set_bounds(header, bounds);
+        }
+        accesskit_node_builder_push_child(strip, id);
+        accesskit_tree_update_push_node(update, id, accesskit_node_builder_build(header));
+    }
+    accesskit_node_builder_push_child(parent, strip_id);
+    accesskit_tree_update_push_node(update, strip_id, accesskit_node_builder_build(strip));
+}
+
+/**
+ * @brief Provides the CodeEditor document as a multiline field value.
+ * @param code Borrowed editor state under the UI thread, not NULL.
+ * @param builder Borrowed semantic editor node, not NULL.
+ * @return No return value. The editable value is omitted if allocating its copy fails.
+ */
+static void add_code_value(const tkui_sdl_code_editor *code, accesskit_node_builder *builder)
+{
+    size_t size = tkui_code_document_length(code->document);
+    char *text = SDL_malloc(size + 1);
+    if (code->read_only)
+    {
+        accesskit_node_builder_set_read_only(builder);
+    }
+    if (text)
+    {
+        tkui_code_document_read(code->document, 0, text, size);
+        text[size] = '\0';
+        accesskit_node_builder_set_value(builder, text);
+        if (!code->read_only)
+        {
+            accesskit_node_builder_add_action(builder, ACCESSKIT_ACTION_SET_VALUE);
+        }
+        SDL_free(text);
     }
 }
 
@@ -578,7 +666,11 @@ static accesskit_node *build_node(tkui_window *window,
             accesskit_node_builder_add_action(builder, ACCESSKIT_ACTION_SET_VALUE);
         }
     }
-    else if (*text && !label)
+    else if (node->code)
+    {
+        add_code_value(node->code, builder);
+    }
+    else if (*text && !label && role != ACCESSKIT_ROLE_TAB_PANEL)
     {
         accesskit_node_builder_set_name(builder, text);
     }
@@ -647,6 +739,14 @@ static accesskit_node *build_node(tkui_window *window,
     {
         add_list(node, builder, update);
     }
+    if (node->tab)
+    {
+        add_tabs(node, builder, update);
+    }
+    if (role == ACCESSKIT_ROLE_TAB_PANEL)
+    {
+        accesskit_node_builder_push_labelled_by(builder, semantic_id(node, 1));
+    }
     for (child = node->state.first_child; child; child = child->state.next)
     {
         if (tkui_core_tree_visible(&tkui_sdl_app_tree, child, NULL, NULL))
@@ -665,6 +765,28 @@ static accesskit_node *build_node(tkui_window *window,
 }
 
 /**
+ * @brief Resolves keyboard focus to the tab header when its strip owns widget focus.
+ * @param node Borrowed visible focused widget, not NULL.
+ * @return Application-local semantic focus ID, allocating an ID on first use.
+ */
+static uint64_t focus_id(tkui_widget *node)
+{
+    if (node->tab)
+    {
+        int index = 0;
+        for (tkui_widget *page = node->state.first_child; page; page = page->state.next, ++index)
+        {
+            if (index == node->state.tab_view.focus && page->state.kind == TKUI_TAB_VIEW_ITEM &&
+                page->state.visible && !page->state.dead)
+            {
+                return semantic_id(page, 1);
+            }
+        }
+    }
+    return semantic_id(node, 0);
+}
+
+/**
  * @brief Publishes a complete agreed picture, including the removal of missing children.
  * @param context Borrowed UI thread window visible at call time.
  * @return The owner snapshot passed to the platform adapter.
@@ -676,7 +798,7 @@ static accesskit_tree_update *snapshot(void *context)
     tkui_widget *focused = tkui_core_tree_find(&tkui_sdl_app_tree, window, window->input.focused);
     accesskit_tree_update *update = accesskit_tree_update_with_focus(
         focused && tkui_core_tree_visible(&tkui_sdl_app_tree, focused, NULL, NULL)
-            ? semantic_id(focused, 0)
+            ? focus_id(focused)
             : semantic_id(window, 0));
     accesskit_tree *tree = accesskit_tree_new(semantic_id(window, 0));
     accesskit_tree_set_toolkit_name(tree, "Tactik UI");
@@ -874,11 +996,46 @@ static void perform_action(tkui_widget *node, const accesskit_action_request *ac
         {
             tkui_set_text_utf8(node, data->value);
         }
+        else if (node->code && !node->code->read_only && data->tag == ACCESSKIT_ACTION_DATA_VALUE)
+        {
+            const tkui_code_document *document = node->code->document;
+            tkui_code_text_edit edit = { 0, tkui_code_document_length(document), data->value };
+            tkui_code_editor_apply_edits(node, &edit, 1, tkui_code_document_revision(document));
+        }
         else if (node->state.kind == TKUI_SLIDER &&
                  data->tag == ACCESSKIT_ACTION_DATA_NUMERIC_VALUE &&
                  data->numeric_value >= INT_MIN && data->numeric_value <= INT_MAX)
         {
             tkui_set_value(node, (int)data->numeric_value);
+        }
+    }
+}
+
+/**
+ * @brief Handles an accessibility request for a tab header using the regular tab API.
+ * @param page Borrowed header's page under the lifetime guard, not NULL.
+ * @param action Borrowed request, not NULL.
+ * @return No return value. A selection callback can remove the tab view.
+ */
+static void perform_tab_action(tkui_widget *page, const accesskit_action_request *action)
+{
+    tkui_widget *tabs = page->state.parent;
+    int index = 0;
+    if (!tabs || !tabs->tab || !page->state.visible ||
+        !tkui_core_tree_visible(&tkui_sdl_app_tree, tabs, NULL, NULL))
+    {
+        return;
+    }
+    for (tkui_widget *item = tabs->state.first_child; item; item = item->state.next, ++index)
+    {
+        if (item == page)
+        {
+            if (tkui_tab_view_set_current_index(tabs, index) == TKUI_OK &&
+                action->action == ACCESSKIT_ACTION_FOCUS && !tabs->state.dead)
+            {
+                tkui_focus(tabs);
+            }
+            return;
         }
     }
 }
@@ -901,11 +1058,20 @@ void tkui_accessibility_dispatch(tkui_window *window)
         accessibility_request *next = item->next;
         tkui_widget *node;
         int row = -1;
+        int tab = 0;
         tkui_list_view_item_id source_id = 0;
         for (node = window; node; node = tkui_core_tree_next(&tkui_sdl_app_tree, node, window))
         {
             if (node->semantic_id == item->action->target)
             {
+                break;
+            }
+            if (node->state.kind == TKUI_TAB_VIEW_ITEM &&
+                node->semantic_part_id == item->action->target &&
+                (item->action->action == ACCESSKIT_ACTION_DEFAULT ||
+                 item->action->action == ACCESSKIT_ACTION_FOCUS))
+            {
+                tab = 1;
                 break;
             }
             if (node->list && item->action->action == ACCESSKIT_ACTION_DEFAULT)
@@ -939,9 +1105,13 @@ void tkui_accessibility_dispatch(tkui_window *window)
         }
         if (!window->state.dead && !window->dialog_blocked && node &&
             tkui_core_tree_enabled(&tkui_sdl_app_tree, node) &&
-            tkui_core_tree_visible(&tkui_sdl_app_tree, node, NULL, NULL))
+            (tab || tkui_core_tree_visible(&tkui_sdl_app_tree, node, NULL, NULL)))
         {
-            if (source_id)
+            if (tab)
+            {
+                perform_tab_action(node, item->action);
+            }
+            else if (source_id)
             {
                 row = tkui_list_view_find_item_id(node, source_id);
                 if (row >= 0 && !window->state.dead && !node->state.dead &&

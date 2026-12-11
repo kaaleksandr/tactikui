@@ -147,4 +147,8 @@ Use the owner window when opening a dialog so modality and focus restoration fol
 
 Give each editable field a visible label and associate it with `tkui_set_labelled_by(input, label)`. Use `tkui_set_validation_error_utf8` to publish a validation message. Verify keyboard focus and the announced name and error on real target systems. The C and C++ form examples show a labelled EditLine and keyboard submission. [First C form](tutorial-c.md) · [First C++ form](tutorial-cpp.md) · [Accessibility tests](testing.md)
 
+TabView publishes selectable tab headers and the active content panel. CodeEditor exposes
+its multiline document value and read-only state. Replacing the document through an
+accessibility client uses the editor's undo history.
+
 ![The C gallery's dialog controls](media/dialogs-light.png)

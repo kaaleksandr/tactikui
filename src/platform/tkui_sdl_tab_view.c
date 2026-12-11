@@ -634,6 +634,33 @@ tkui_status tkui_sdl_tab_view_metrics(const tkui_sdl_tab_view *view,
 }
 
 /**
+ * @brief Clips a rendered tab header to the strip viewport.
+ * @param view Borrowed strip snapshot or NULL.
+ * @param index Zero-based logical tab index.
+ * @param result Required output rectangle in window framebuffer pixels, preserved on failure.
+ * @return Nonzero for a visible header, zero for an invalid index or clipped header.
+ */
+int tkui_sdl_tab_view_header_bounds(const tkui_sdl_tab_view *view,
+                                    int index,
+                                    tkui_core_rect *result)
+{
+    tkui_core_rect bounds;
+    if (!view || index < 0 || index >= view->state.count || !view->items[index].prepared)
+    {
+        return 0;
+    }
+    bounds = view->items[index].layout.tab;
+    bounds.left = tkui_raster_internal_max(bounds.left, view->layout.viewport.left);
+    bounds.right = tkui_raster_internal_min(bounds.right, view->layout.viewport.right);
+    if (bounds.left >= bounds.right || bounds.top >= bounds.bottom)
+    {
+        return 0;
+    }
+    *result = bounds;
+    return 1;
+}
+
+/**
  * @brief Checks the semi-open entry of a point into a rectangle.
  * @param bounds Borrowing area of physical pixels, not NULL.
  * @param x Horizontal coordinate.

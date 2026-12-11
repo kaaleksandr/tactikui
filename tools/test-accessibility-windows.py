@@ -124,6 +124,7 @@ def check_form(uia, executable):
         slider.SetValue(7)
         wait(lambda: slider.CurrentValue == 7, "slider value")
         check_virtual_table(uia, window)
+        check_editor_tab(uia, window)
         if uia.named(window, "City").CurrentControlType != api.UIA_HeaderItemControlTypeId:
             raise ValueError("Missing table header.")
         row = uia.pattern(uia.named(window, "Rome"), "SelectionItem")
@@ -215,6 +216,26 @@ def check_virtual_table(uia, window):
     wait(reordered, "virtual row reorder")
     assert selection.CurrentIsSelected
     assert uia.client.CompareElements(rome, uia.named(window, "Virtual Rome"))
+
+
+def check_editor_tab(uia, window):
+    """Activate an inactive tab and change the custom editor's multiline value through UIA."""
+    summary = uia.pattern(uia.named(window, "Summary tab"), "SelectionItem")
+    editor_tab = uia.named(window, "Editor tab")
+    selection = uia.pattern(editor_tab, "SelectionItem")
+    assert summary.CurrentIsSelected and not selection.CurrentIsSelected
+    editor_tab.SetFocus()
+    wait(lambda: selection.CurrentIsSelected and editor_tab.CurrentHasKeyboardFocus, "editor tab")
+    assert not summary.CurrentIsSelected
+    label = wait(lambda: uia.named(window, "Code input"), "code editor label")
+    panel = uia.client.ControlViewWalker.GetParentElement(label)
+    editor = uia.control(panel, "Edit")
+    value = uia.pattern(editor, "Value")
+    assert value.CurrentValue == "first\nsecond"
+    value.SetValue("updated\ncode")
+    wait(lambda: value.CurrentValue == "updated\ncode", "updated code editor value")
+    summary.Select()
+    wait(lambda: summary.CurrentIsSelected and not uia.named(window, "Code input"), "summary tab")
 
 
 def main():

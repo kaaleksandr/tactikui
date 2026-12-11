@@ -1,5 +1,6 @@
 /** @file accessibility_form.c @brief Form for external system client UIA or AT-SPI. */
 #include <tactik/tui.h>
+#include <tactik/tkui_code_editor.h>
 #include <limits.h>
 #include <wchar.h>
 
@@ -121,6 +122,25 @@ static void handle_command(tkui_event *event, void *context)
 }
 
 /**
+ * @brief Adds a two-page tab view with a named multiline custom editor.
+ * @param root Borrowed live owner of the test controls, not NULL.
+ * @return Nonzero if the tab view and editor were prepared successfully.
+ */
+static int build_editor_tab(tkui_widget *root)
+{
+    tkui_widget *tabs = tkui_tab_view(root);
+    tkui_widget *first = tkui_tab_view_add_item(tabs, L"Summary tab");
+    tkui_widget *second = tkui_tab_view_add_item(tabs, L"Editor tab");
+    tkui_widget *label = tkui_label(second, L"Code input");
+    tkui_widget *editor = tkui_code_editor_utf8(second, "first\nsecond");
+    tkui_layout layout = tkui_layout_default();
+    layout.height = 140;
+    return first && second && label && editor && tkui_label(first, L"Summary content") &&
+           tkui_set_layout(tabs, &layout) == TKUI_OK &&
+           tkui_set_labelled_by(editor, label) == TKUI_OK;
+}
+
+/**
  * @brief Displays a test form with Unicode text and an independent modal window.
  * @return Event loop code or 1 if the required elements are not prepared.
  */
@@ -180,7 +200,8 @@ int main(void)
             tkui_list_view_set_view(form.virtual_table, TKUI_LIST_VIEW_DETAILS) == TKUI_OK &&
             tkui_list_view_add_column(form.virtual_table, L"Virtual city", 160, TKUI_TEXT_LEFT) ==
                 TKUI_OK &&
-            tkui_list_view_set_data_source(form.virtual_table, &source) == TKUI_OK)
+            tkui_list_view_set_data_source(form.virtual_table, &source) == TKUI_OK &&
+            build_editor_tab(root))
         {
             tkui_set_checked(first, 1);
             tkui_on_event(form.open, handle_command, &form, NULL);
