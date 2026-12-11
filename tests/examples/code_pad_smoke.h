@@ -38,7 +38,7 @@ static int pad_smoke_check(int condition, int line)
     while (0)
 
 /**
- * @brief Deliver the current key or Ctrl+K sequence through the SDL queue.
+ * @brief Delivers a synthetic key sequence after settling native focus changes.
  * @param view Borrowed shown application, not NULL.
  * @param target Borrowed widget for focus or NULL for active editor.
  * @param key SDL key code.
@@ -64,7 +64,15 @@ static int pad_smoke_input(pad_view *view,
     {
         return 0;
     }
-    tkui_focus(target ? target : pad_current(view)->editor);
+    SDL_PumpEvents();
+    /* A pending native blur would clear the new logical focus before the synthetic key arrives. */
+    SDL_FlushEvent(SDL_EVENT_WINDOW_FOCUS_LOST);
+    target = target ? target : pad_current(view)->editor;
+    tkui_focus(target);
+    if (!tkui_has_focus(target))
+    {
+        return 0;
+    }
     {
         SDL_Event focus = { 0 };
         focus.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
@@ -412,7 +420,7 @@ cleanup:
 }
 
 /**
- * @brief Checks panel keys, clipboard, replacement and draft history.
+ * @brief Checks panel keys with a queued native blur, then replacement, clipboard and drafts.
  * @param view Borrowed shown application, not NULL.
  * @return 1 if successful, otherwise 0. The created tab is closed after undo.
  */
@@ -420,6 +428,7 @@ static int pad_smoke_panel_keys(pad_view *view)
 {
     pad_document *doc = pad_add(view, "cat dog cat", NULL, PAD_UTF8);
     const tkui_code_document *model;
+    SDL_Event previous_focus = { 0 };
     char *text = NULL, *clipboard = NULL;
     int success = 0;
     PAD_CHECK(doc);
@@ -428,6 +437,9 @@ static int pad_smoke_panel_keys(pad_view *view)
     PAD_CHECK(tkui_set_text_utf8(view->query, "cat") == TKUI_OK);
     PAD_CHECK(pad_smoke_key(view, view->query, SDLK_RETURN, SDL_KMOD_SHIFT));
     PAD_CHECK(tkui_code_document_selection(model, 0).anchor == 8);
+    previous_focus.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    previous_focus.window.windowID = SDL_GetWindowID(tkui_native_handle(view->window));
+    PAD_CHECK(SDL_PushEvent(&previous_focus));
     PAD_CHECK(pad_smoke_key(view, view->query, SDLK_RETURN, SDL_KMOD_ALT));
     PAD_CHECK(tkui_code_document_selection_count(model) == 2);
     PAD_CHECK(tkui_set_text_utf8(view->replacement, "owl") == TKUI_OK);
