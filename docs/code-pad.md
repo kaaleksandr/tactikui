@@ -35,4 +35,4 @@ Folding uses indentation and supplied fold annotations. Ctrl+Shift+[ and Ctrl+Sh
 
 ## File formats
 
-The editor opens strict UTF-8 with or without a BOM and UTF-16 LE/BE with a BOM. Text is stored internally as UTF-8. Invalid Unicode, embedded NUL and files larger than 64 MiB are rejected. The output size limit includes any BOM and transcoding. Up to 64 tabs can be open at once. The tests exercise editing, save/reload, encodings, close confirmation and both themes. [File I/O](../examples/code_view/code_pad_files.h) · [Smoke scenarios](../examples/code_view/code_pad_smoke.h)
+The editor opens strict UTF-8 with or without a BOM and UTF-16 LE/BE with a BOM. Text is stored internally as UTF-8. Invalid Unicode, embedded NUL and files larger than 64 MiB are rejected. The output size limit includes any BOM and transcoding. Up to 64 tabs can be open at once. The tests exercise editing, save/reload, encodings, close confirmation and both themes. [File I/O](../examples/code_view/code_pad_files.h) · [Smoke scenarios](../tests/examples/code_pad_smoke.h)
