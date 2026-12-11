@@ -22,6 +22,23 @@ preprocessor conditions. For a release tagged `v0.2.1`, `TKUI_VERSION_STRING` is
 
 A request without components selects the standard C GUI. Point `CMAKE_PREFIX_PATH` to the SDK prefix. On Windows use a Visual Studio developer prompt for the SDK architecture. Match the configuration and static CRT used by the standard wrapper. Set `CMAKE_MSVC_RUNTIME_LIBRARY` to `MultiThreaded` for Release and `MultiThreadedDebug` for Debug. On Linux the GUI consumer resolves system development libraries through pkg-config. [Platform requirements](platforms.md) · [First C form](tutorial-c.md) · [First C++ form](tutorial-cpp.md)
 
+## Upgrade themes from SDK 0.2
+
+SDK 0.3 adds `surface_effect` to `tkui_theme` and `tkui_theme_utf8`. Rebuild all C and C++
+targets that use either structure against the 0.3 headers and libraries. Replace positional
+initializers with a preset initializer and named field assignments. For example, initialize a
+light theme before applying your application's corner radius.
+
+```c
+tkui_theme_utf8 theme;
+tkui_theme_light_utf8(&theme);
+theme.radius = 4;
+```
+
+For `tkui_theme`, use `tkui_theme_light(&theme)` and the same field assignment. This initializes
+new fields from the preset when rebuilding against a newer SDK.
+[Gallery theme preview](components.md) · [Compatibility policy](releasing.md)
+
 ## Build examples against the SDK
 
 The GUI SDK includes a CMake project in its `examples` documentation directory. Build out of tree. The following example builds the C99 UTF-8 form on Linux. Use `demo_cpp_utf8` for the C++14 form or `code_view` for Code Pad.
