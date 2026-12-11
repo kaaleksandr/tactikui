@@ -131,6 +131,17 @@ def inspect_form(app):
             ("object:text-changed:delete", 0, 5, "updat"),
             ("object:text-changed:insert", 0, 5, "revis"),
         ], text_changes
+        assert editor.queryEditableText().setTextContents("🌍é\ncode")
+        wait_for(lambda: code.getText(0, -1) == "🌍é\ncode" and len(text_changes) >= 4)
+        for previous, replacement in (("é", "è"), ("è", "Ш")):
+            text_changes.clear()
+            value = f"🌍{replacement}\ncode"
+            assert editor.queryEditableText().setTextContents(value)
+            wait_for(lambda: code.getText(0, -1) == value and len(text_changes) >= 2)
+            assert text_changes == [
+                ("object:text-changed:delete", 1, 1, previous),
+                ("object:text-changed:insert", 1, 1, replacement),
+            ], text_changes
     finally:
         pyatspi.Registry.deregisterEventListener(on_text_change, "object:text-changed")
     summary.queryAction().doAction(0)

@@ -163,13 +163,16 @@ static tkui_widget *prepare_scene(tkui_window *window, benchmark_kind kind, char
  * @param control Borrowed workload control, not NULL.
  * @param kind Workload to measure.
  * @param iteration Zero-based update number, including warmup frames.
+ * @param accessibility_ticks Output counter ticks spent publishing accessibility, not NULL.
  * @return Nonzero on successful update and presentation.
  */
 static int run_iteration(tkui_window *window,
                          tkui_widget *control,
                          benchmark_kind kind,
-                         int iteration)
+                         int iteration,
+                         Uint64 *accessibility_ticks)
 {
+    *accessibility_ticks = 0;
     if (kind == BENCH_LIST)
     {
         if (tkui_list_view_ensure_visible(control, iteration * 6 + 28) != TKUI_OK)
@@ -207,7 +210,10 @@ static int run_iteration(tkui_window *window,
 #ifdef TACTIK_ACCESSIBILITY
     if (kind == BENCH_EDITOR_ACCESSIBLE)
     {
-        return tkui_accessibility_update(window);
+        Uint64 start = SDL_GetPerformanceCounter();
+        int published = tkui_accessibility_update(window);
+        *accessibility_ticks = SDL_GetPerformanceCounter() - start;
+        return published;
     }
 #endif
     return 1;
@@ -300,6 +306,7 @@ int main(int argc, char **argv)
     tkui_window *window =
         app ? tkui_window_create_utf8(app, "Tactik UI benchmark", 800, 600) : NULL;
     double samples[SAMPLE_COUNT];
+    double accessibility_samples[SAMPLE_COUNT];
     char buffer[80];
     int result = 1;
     if (window && tkui_window_begin_update(window) == TKUI_OK)
@@ -314,7 +321,9 @@ int main(int argc, char **argv)
             for (int index = 0; !result && index < WARMUP_COUNT + SAMPLE_COUNT; ++index)
             {
                 Uint64 start = SDL_GetPerformanceCounter();
-                if (!run_iteration(window, control, (benchmark_kind)kind, index))
+                Uint64 accessibility_ticks;
+                if (!run_iteration(
+                        window, control, (benchmark_kind)kind, index, &accessibility_ticks))
                 {
                     result = 1;
                     break;
@@ -323,6 +332,8 @@ int main(int argc, char **argv)
                 {
                     samples[index - WARMUP_COUNT] =
                         (SDL_GetPerformanceCounter() - start) * milliseconds;
+                    accessibility_samples[index - WARMUP_COUNT] =
+                        accessibility_ticks * milliseconds;
                 }
             }
             if (!result)
@@ -337,6 +348,19 @@ int main(int argc, char **argv)
                        (samples[SAMPLE_COUNT / 2 - 1] + samples[SAMPLE_COUNT / 2]) / 2.0,
                        samples[(SAMPLE_COUNT * 95 + 99) / 100 - 1],
                        peak_memory_kib());
+                if (kind == BENCH_EDITOR_ACCESSIBLE)
+                {
+                    qsort(accessibility_samples,
+                          SAMPLE_COUNT,
+                          sizeof(*accessibility_samples),
+                          compare_latency);
+                    fprintf(stderr,
+                            "Accessibility publication (ms): p50 %.3f, p95 %.3f\n",
+                            (accessibility_samples[SAMPLE_COUNT / 2 - 1] +
+                             accessibility_samples[SAMPLE_COUNT / 2]) /
+                                2.0,
+                            accessibility_samples[(SAMPLE_COUNT * 95 + 99) / 100 - 1]);
+                }
             }
         }
     }

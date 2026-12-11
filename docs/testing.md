@@ -143,7 +143,9 @@ Run `benchmark_ui editor-accessible` with Windows UI Automation or AT-SPI enable
 waits up to 30 seconds for a client to inspect **Tactik UI benchmark**. Keep the client connected
 for all samples. This workload includes the accessibility snapshot and event publication in each
 measured update. Save separate CSV results for Windows x86, X11 and Wayland and compare them to the
-`editor` workload on the same host and scale.
+`editor` workload on the same host and scale. The standard error summary reports the median and
+95th-percentile time spent publishing accessibility, including snapshot construction and adapter
+notification. The CSV still reports the duration of the entire update.
 
 [Classic sprite gallery preview](media/classic-sprites.png)
 

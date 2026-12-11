@@ -29,7 +29,7 @@
  impl<'a> AdapterChangeHandler<'a> {
      fn new(adapter: &'a Adapter) -> Self {
          Self {
-@@ -122,8 +137,8 @@
+@@ -122,29 +137,32 @@
              return;
          }
          self.checked_text_change.insert(id);
@@ -38,8 +38,54 @@
 +        let old_text = text_for_diff(old_node);
 +        let new_text = text_for_diff(new_node);
 
-         let mut old_chars = old_text.chars();
-         let mut new_chars = new_text.chars();
+-        let mut old_chars = old_text.chars();
+-        let mut new_chars = new_text.chars();
+-        let mut prefix_usv_count = 0;
+-        let mut prefix_byte_count = 0;
+-        loop {
+-            match (old_chars.next(), new_chars.next()) {
+-                (Some(old_char), Some(new_char)) if old_char == new_char => {
+-                    prefix_usv_count += 1;
+-                    prefix_byte_count += new_char.len_utf8();
+-                }
+-                (None, None) => return,
+-                _ => break,
+-            }
++        if old_text == new_text
++        {
++            return;
+         }
+-
+-        let suffix_byte_count = old_text[prefix_byte_count..]
+-            .chars()
+-            .rev()
+-            .zip(new_text[prefix_byte_count..].chars().rev())
+-            .take_while(|(old_char, new_char)| old_char == new_char)
+-            .fold(0, |count, (c, _)| count + c.len_utf8());
++
++        // Compare UTF-8 bytes first so the unchanged spans need no per-character decoding.
++        let mut prefix_byte_count = old_text.bytes().zip(new_text.bytes())
++            .take_while(|(old, new)| old == new).count();
++        while !old_text.is_char_boundary(prefix_byte_count)
++        {
++            prefix_byte_count -= 1;
++        }
++        let Ok(prefix_usv_count) = old_text[..prefix_byte_count].chars().count().try_into() else
++        {
++            return;
++        };
++
++        let mut suffix_byte_count = old_text[prefix_byte_count..].bytes().rev()
++            .zip(new_text[prefix_byte_count..].bytes().rev())
++            .take_while(|(old, new)| old == new).count();
++        while !old_text.is_char_boundary(old_text.len() - suffix_byte_count)
++        {
++            suffix_byte_count -= 1;
++        }
+-
++
+         let old_content = &old_text[prefix_byte_count..old_text.len() - suffix_byte_count];
+         if let Ok(length) = old_content.chars().count().try_into() {
 --- a/src/node.rs
 +++ b/src/node.rs
 @@ -387,6 +387,10 @@
