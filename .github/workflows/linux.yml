@@ -177,6 +177,14 @@ jobs:
                       --executable build/linux-integration/tactik_ime_acceptance \
                       --output 'build/ci-ime/${{ matrix.driver }}'
 
+            - name: Test Wayland Pinyin candidates after a fractional scale change
+              if: matrix.driver == 'wayland'
+              run: |
+                  runuser -u tactik-ime -- python3 tools/test-linux-ime.py \
+                      --driver wayland --fractional-scale \
+                      --executable build/linux-integration/tactik_ime_acceptance \
+                      --output build/ci-ime/wayland-fractional
+
             # Both sessions use the pinned SDL release. Wayland presents CPU frames through shared memory.
             - name: Test real Pinyin with ASan UBSan and LSan
               run: |

@@ -24,7 +24,14 @@ python3 tools/test-linux-ime.py --driver wayland \
     --executable build/ime/tactik_ime_acceptance
 ```
 
-The runner checks preedit, cancellation, commit, undo and window closure. The X11 geometry check runs at scale 1 in a fixed 1024 × 768 display. Moving the window should move the candidate UI by the same amount. Check mixed-DPI displays separately. [Runner](../tools/test-linux-ime.py) · [Wayland runtime](../third_party/libdecor/README.md)
+The runner checks preedit, cancellation, commit, undo and window closure. The X11 geometry
+check runs at scale 1 in a fixed 1024 × 768 display. Moving the window should move the
+candidate UI by the same amount. Add `--fractional-scale` to the Wayland command to
+change the nested output from 100% to 125% between compositions and check the new
+candidate position. The runner records the compositor scale and field anchor with the
+candidate screenshots. [Runner](../tools/test-linux-ime.py) · [Wayland runtime](../third_party/libdecor/README.md)
+
+![Fcitx5 candidates displayed at the EditLine caret after changing the nested Wayland output to 125%](media/ime-wayland-125.png)
 
 ## Windows with TSF
 

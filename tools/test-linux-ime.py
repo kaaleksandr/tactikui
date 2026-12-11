@@ -196,27 +196,31 @@ def sway_host(environment):
         time.sleep(0.05)
 
 
-def wayland_candidates(environment, host, field, baseline, output):
+def wayland_candidates(environment, host, field, baseline, output, expected_scale=1.0):
     """@brief Finds a native pixel change popup at the field in a separate Sway.
     @param environment Custom Xvfb/Sway environment.
     @param host The XID of the unique X11 host-window compositor.
-    @param field The rectangle of the field in the client coordinates at scale 1.
+    @param field The rectangle of the field in logical client coordinates.
     @param baseline Screenshot before composition, BGRX 1024×768; borrowed bytes.
     @param output The path of the BMP composition; the popup geometry is preserved next to it.
-    @return Pair of client geometries and popup; RuntimeError when missing/shifting candidates.
+    @param expected_scale Required compositor scale for these coordinates.
+    @return Pair of field anchor and popup in Xvfb pixels, or raises when candidates are missing.
     """
     app = sway_client(environment)
     outer = geometry(environment, host)
-    app["X"] += outer["X"]
-    app["Y"] += outer["Y"]
-    left = app["X"] + field[0]
-    bottom = app["Y"] + field[1] + field[3]
+    outputs = json.loads(command(environment, "swaymsg", "-t", "get_outputs", "-r"))
+    scale = next(item["scale"] for item in outputs if item["active"])
+    if abs(scale - expected_scale) > 0.01:
+        raise RuntimeError(f"Wayland output scale is {scale}, expected {expected_scale}")
+    left = outer["X"] + round((app["X"] + field[0]) * scale)
+    bottom = outer["Y"] + round((app["Y"] + field[1] + field[3]) * scale)
+    anchor = {"X": left, "Y": bottom}
     deadline = time.monotonic() + 5
     while time.monotonic() < deadline:
         pixels = capture_screen(output)
         points = []
-        for y in range(max(0, bottom - 6), min(768, bottom + 46)):
-            for x in range(max(0, left - 4), min(1024, left + 400)):
+        for y in range(max(0, bottom - 6), min(768, bottom + round(46 * scale))):
+            for x in range(max(0, left - 4), min(1024, left + round(400 * scale))):
                 offset = (y * 1024 + x) * 4
                 if pixels[offset:offset + 3] != baseline[offset:offset + 3]:
                     points.append((x, y))
@@ -225,10 +229,12 @@ def wayland_candidates(environment, host, field, baseline, output):
             y0 = min(point[1] for point in points)
             width = max(point[0] for point in points) - x0 + 1
             height = max(point[1] for point in points) - y0 + 1
-            if left <= x0 <= left + 40 and 150 <= width <= 395 and 20 <= height <= 40:
+            if (left <= x0 <= left + 40 * scale and 150 <= width / scale <= 395 and
+                    20 <= height / scale <= 40):
                 popup = {"X": x0, "Y": y0, "WIDTH": width, "HEIGHT": height}
-                output.with_suffix(".txt").write_text(repr((app, popup)) + "\n", encoding="utf-8")
-                return app, popup
+                output.with_suffix(".txt").write_text(repr((scale, app, anchor, popup)) + "\n",
+                                                      encoding="utf-8")
+                return anchor, popup
         time.sleep(0.05)
     raise RuntimeError("Native Wayland candidate popup missing beside the field")
 
@@ -299,7 +305,7 @@ def candidates(environment, client, field, output):
 
 def run_session(arguments):
     """@brief Check real Pinyin composition and candidate placement on a private display.
-    @param arguments Parsed driver, executable, IME prefix and artifact directory.
+    @param arguments Parsed driver, executable, IME prefix, scale option and artifact directory.
     @return Zero on success. Raises an exception if session setup or an acceptance check fails.
     """
     prefix = arguments.ime_prefix
@@ -420,6 +426,8 @@ def run_session(arguments):
                 # The move is done after the undo, then the new composition begins.
                 if arguments.driver == "wayland":
                     command(environment, "swaymsg", '[title="Tactik real IME"] move position 100 120')
+                    if arguments.fractional_scale:
+                        command(environment, "swaymsg", "output * scale 1.25")
                     # Wait for the IPC transaction and frame before the reference image to be applied.
                     time.sleep(0.2)
                 else:
@@ -429,7 +437,8 @@ def run_session(arguments):
                 expect(messages, records, "PREEDIT\tni\t")
                 if arguments.driver == "wayland":
                     after = wayland_candidates(environment, window, field, baseline,
-                                               output / "preedit-after.bmp")
+                                               output / "preedit-after.bmp",
+                                               1.25 if arguments.fractional_scale else 1.0)
                 else:
                     after = candidates(environment, window, field, output / "candidates-after.txt")
                 capture_screen(output / "preedit-after.bmp")
@@ -479,8 +488,12 @@ def main():
     parser.add_argument("--driver", choices=("x11", "wayland"), default="x11")
     parser.add_argument("--ime-prefix", type=Path, default=Path("/usr"))
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--fractional-scale", action="store_true",
+                        help="Change the nested Wayland output from 100%% to 125%% between compositions")
     parser.add_argument("--session", action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
+    if arguments.fractional_scale and arguments.driver != "wayland":
+        parser.error("--fractional-scale requires --driver wayland")
     if arguments.output is None:
         arguments.output = Path("build/ime-acceptance-" + arguments.driver)
     for name in ("executable", "ime_prefix", "output"):
@@ -499,7 +512,8 @@ def main():
             "-screen 0 1024x768x24 -nolisten tcp -noreset", sys.executable, str(Path(__file__).resolve()),
             "--session", "--executable", str(arguments.executable),
             "--driver", arguments.driver,
-            "--ime-prefix", str(arguments.ime_prefix), "--output", str(arguments.output)],
+            "--ime-prefix", str(arguments.ime_prefix), "--output", str(arguments.output),
+            *(["--fractional-scale"] if arguments.fractional_scale else [])],
             check=False).returncode
 
 
