@@ -27,6 +27,12 @@ The current palette, font and layout come from the code theme. Sprite regions re
 individual parts of the drawing, such as a button body, a checkbox indicator or a
 progress bar track.
 
+The C99 example applies the embedded Classic atlas with a matching light or dark palette.
+The C++14 example loads a PNG atlas and a region map from disk. Both let you switch
+between the atlas and the palette's default drawing while the preview is open.
+[Embedded atlas example](../examples/sprite_theme_c/readme.md) ·
+[File-backed atlas example](../examples/sprite_theme_cpp/readme.md)
+
 The library embeds Sample and both appearances of Classic. Get a descriptor with
 `tkui_sprite_theme_sample` or `tkui_sprite_theme_classic` and pass it to
 `tkui_app_set_sprite_theme`. For Classic, pass zero for a light palette and nonzero

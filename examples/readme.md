@@ -103,6 +103,8 @@ Each component application accepts `--smoke` to open and close its window automa
 | [C++14 Gallery](gallery_cpp/readme.md) | `demo_cpp` |
 | [Neumorphic Components Demo](componentsdemo/readme.md) | `componentsdemo` |
 | [Theme Designer](theme_designer/readme.md) | `theme_designer` |
+| [Embedded Sprite Theme in C99](sprite_theme_c/readme.md) | `sprite_theme_c` |
+| [Sprite Theme from Files in C++14](sprite_theme_cpp/readme.md) | `sprite_theme_cpp` |
 | [First Form in C99](utf8_c/readme.md) | `demo_utf8` |
 | [First Form in C++14](utf8_cpp/readme.md) | `demo_cpp_utf8` |
 | [C++14 Object API](objects_cpp/readme.md) | `objects_cpp` |
