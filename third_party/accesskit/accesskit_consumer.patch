@@ -23,16 +23,23 @@
              }
              self.data = tree;
          }
-@@ -74,8 +76,6 @@
+@@ -74,17 +76,19 @@
          }
 
          for (node_id, node_data) in update.nodes {
 -            orphans.remove(&node_id);
 -
++            // Text edits often keep the same ordered child list.
++            let children_changed = self.nodes.get(&node_id).map_or(true, |node| {
++                node.data.children() != node_data.children()
++            });
++            let children = if children_changed { node_data.children() } else { &[] };
              let mut seen_child_ids = HashSet::new();
-             for (child_index, child_id) in node_data.children().iter().enumerate() {
+-            for (child_index, child_id) in node_data.children().iter().enumerate() {
++            for (child_index, child_id) in children.iter().enumerate() {
                  if seen_child_ids.contains(child_id) {
-@@ -84,7 +84,6 @@
+                     panic!(
+                         "Node #{} of TreeUpdate includes duplicate child #{};",
                          node_id.0, child_id.0
                      );
                  }
@@ -40,16 +47,20 @@
                  let parent_and_index = ParentAndIndex(node_id, child_index);
                  if let Some(child_state) = self.nodes.get_mut_cow(child_id) {
                      if child_state.parent_and_index != Some(parent_and_index) {
-@@ -110,7 +109,7 @@
+@@ -108,9 +112,10 @@
+                 if node_id == root {
+                     node_state.parent_and_index = None;
                  }
-                 for child_id in node_state.data.children().iter() {
+-                for child_id in node_state.data.children().iter() {
++                let old_children = if children_changed { node_state.data.children() } else { &[] };
++                for child_id in old_children {
                      if !seen_child_ids.contains(child_id) {
 -                        orphans.insert(*child_id);
 +                        detached.push((*child_id, Some(node_id)));
                      }
                  }
                  if *node_state.data != node_data {
-@@ -144,30 +143,24 @@
+@@ -144,30 +149,24 @@
          self.focus = update.focus;
          self.is_host_focused = is_host_focused;
 

@@ -241,7 +241,12 @@ def check_virtual_table(uia, window):
 
 
 def check_editor_tab(uia, window):
-    """Activate an inactive tab and change the custom editor's multiline value through UIA."""
+    """Check multiline replacement, a single-line edit, and selection through UIA.
+
+    @param uia Connected test client.
+    @param window Borrowed root element of the fixture.
+    @return None on success. Raises when a value, text range, or selection diverges.
+    """
     summary = uia.pattern(uia.named(window, "Summary tab"), "SelectionItem")
     editor_tab = uia.named(window, "Editor tab")
     selection = uia.pattern(editor_tab, "SelectionItem")
@@ -264,6 +269,10 @@ def check_editor_tab(uia, window):
     assert second_line.GetText(-1) == "code"
     second_line.Select()
     wait(lambda: text.GetSelection().GetElement(0).GetText(-1) == "code", "code selection")
+    uia.pattern(uia.named(window, "Revise first line"), "Invoke").Invoke()
+    wait(lambda: text.DocumentRange.GetText(-1) == "revised\ncode", "single-line edit")
+    assert value.CurrentValue == "revised\ncode"
+    assert second_line.GetText(-1) == "code"
     summary.Select()
     wait(lambda: summary.CurrentIsSelected and not uia.named(window, "Code input"), "summary tab")
 

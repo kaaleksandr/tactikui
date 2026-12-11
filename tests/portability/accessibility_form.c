@@ -145,7 +145,24 @@ static void check_editor_value(tkui_event *event, void *context)
 }
 
 /**
- * @brief Adds a two-page tab view with an expandable tree, an editor and a change indicator.
+ * @brief Changes the first line while keeping the second line and its accessible ID.
+ * @param event Borrowed button event, not NULL.
+ * @param context Borrowed editor from the same tab, alive while the button is registered.
+ * @return No return value. The editor publishes the completed edit to the system client.
+ */
+static void edit_first_line(tkui_event *event, void *context)
+{
+    if (event->type == TKUI_CLICK)
+    {
+        tkui_widget *editor = context;
+        const tkui_code_document *document = tkui_code_editor_document(editor);
+        const tkui_code_text_edit edit = { 0, tkui_code_document_line_end(document, 0), "revised" };
+        tkui_code_editor_apply_edits(editor, &edit, 1, tkui_code_document_revision(document));
+    }
+}
+
+/**
+ * @brief Adds a tree, an editor, and a command for editing one line to a two-page tab view.
  * @param root Borrowed live owner of the test controls, not NULL.
  * @return Nonzero if the tab view and editor were prepared successfully.
  */
@@ -159,13 +176,15 @@ static int build_editor_tab(tkui_widget *root)
     tkui_widget *label = tkui_label(second, L"Code input");
     tkui_widget *editor = tkui_code_editor_utf8(second, "first\nsecond");
     tkui_widget *status = tkui_label(second, L"Original code value");
+    tkui_widget *revise = tkui_button(second, L"Revise first line");
     tkui_layout layout = tkui_layout_default();
     layout.height = 140;
     return first && second && tree && branch >= 0 &&
            tkui_tree_view_add_item(tree, branch, L"Source file", NULL) >= 0 &&
            tkui_tree_view_set_expanded(tree, branch, 0) == TKUI_OK && label && editor && status &&
-           tkui_set_layout(tabs, &layout) == TKUI_OK &&
+           revise && tkui_set_layout(tabs, &layout) == TKUI_OK &&
            tkui_set_labelled_by(editor, label) == TKUI_OK &&
+           tkui_on_event(revise, edit_first_line, editor, NULL) == TKUI_OK &&
            tkui_on_event(editor, check_editor_value, status, NULL) == TKUI_OK;
 }
 

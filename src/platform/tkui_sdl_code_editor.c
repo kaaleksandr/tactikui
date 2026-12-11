@@ -173,6 +173,7 @@ void tkui_sdl_code_destroy(tkui_sdl_code_editor *code)
     tkui_sdl_edit_session_destroy(code->session);
     tkui_free(code->preedit);
     tkui_free(code->semantic_text);
+    tkui_free(code->semantic_children);
     tkui_free(code->empty_find);
     tkui_free(code->cached_spans);
     tkui_free(code->token_styles);

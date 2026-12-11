@@ -781,21 +781,35 @@ static void add_code_text(tkui_widget *node,
     }
     if (changed || !reuse)
     {
-        size_t widest = 0, start = 0;
-        for (size_t end = 0; end < size; ++end)
+        size_t first_line = 0, last_line = lines;
+        size_t start = 0, scan_end = size;
+        size_t change_start, old_end, new_end;
+        int adjacent = reuse && lines == code->semantic_lines &&
+                       code->semantic_revision + 1 == revision &&
+                       tkui_code_document_change(code->document, &change_start, &old_end, &new_end);
+        if (adjacent)
+        {
+            /* With the same line count, the unchanged suffix retains its line IDs. */
+            first_line = tkui_code_document_line_at(code->document, change_start);
+            last_line = tkui_code_document_line_at(code->document, new_end) + 1;
+            start = tkui_code_document_line_start(code->document, first_line);
+            scan_end = tkui_code_document_line_start(code->document, last_line);
+        }
+        size_t widest = 0, line_start = start;
+        for (size_t end = start; end < scan_end; ++end)
         {
             if (text[end] == '\n')
             {
-                if (end + 1 - start > widest)
+                if (end + 1 - line_start > widest)
                 {
-                    widest = end + 1 - start;
+                    widest = end + 1 - line_start;
                 }
-                start = end + 1;
+                line_start = end + 1;
             }
         }
-        if (size - start > widest)
+        if (scan_end - line_start > widest)
         {
-            widest = size - start;
+            widest = scan_end - line_start;
         }
         uint8_t *scratch = widest < SIZE_MAX / 4 ? SDL_malloc(widest * 4 + 1) : NULL;
         if (!scratch)
@@ -810,26 +824,44 @@ static void add_code_text(tkui_widget *node,
         {
             /* Reserve room for edits that add lines without changing existing line IDs. */
             size_t capacity = lines + lines / 2;
+            uint64_t *children = capacity <= SIZE_MAX / sizeof(*children) &&
+                                         capacity <= UINT64_MAX - node->state.app->last_semantic_id
+                                     ? tkui_alloc(capacity * sizeof(*children))
+                                     : NULL;
+            if (!children)
+            {
+                SDL_free(scratch);
+                if (changed)
+                {
+                    tkui_free(text);
+                }
+                return;
+            }
             code->semantic_first_line = node->state.app->last_semantic_id + 1;
             node->state.app->last_semantic_id += capacity;
+            for (size_t line = 0; line < capacity; ++line)
+            {
+                children[line] = code->semantic_first_line + line;
+            }
+            tkui_free(code->semantic_children);
+            code->semantic_children = children;
             code->semantic_capacity = capacity;
         }
-        start = 0;
         size_t previous = 0;
-        for (size_t line = 0; line < lines; ++line)
+        for (size_t line = first_line; line < last_line; ++line)
         {
             char *newline = memchr(text + start, '\n', size - start);
             size_t end = newline ? (size_t)(newline - text) + 1 : size;
             size_t bytes = end - start;
             size_t old_bytes = 0;
-            if (reuse && line < code->semantic_lines)
+            if (!adjacent && reuse && line < code->semantic_lines)
             {
                 const char *old_newline =
                     memchr(code->semantic_text + previous, '\n', code->semantic_size - previous);
                 old_bytes = old_newline ? (size_t)(old_newline - code->semantic_text) + 1 - previous
                                         : code->semantic_size - previous;
             }
-            if (!reuse || line >= code->semantic_lines || bytes != old_bytes ||
+            if (adjacent || !reuse || line >= code->semantic_lines || bytes != old_bytes ||
                 memcmp(text + start, code->semantic_text + previous, bytes))
             {
                 /* The C builder copies the NUL-terminated run synchronously. */
@@ -855,10 +887,7 @@ static void add_code_text(tkui_widget *node,
     code->semantic_snapshot = state->snapshots;
     code->semantic_token = state->token;
     code->semantic_lines = lines;
-    for (size_t line = 0; line < lines; ++line)
-    {
-        accesskit_node_builder_push_child(builder, code->semantic_first_line + line);
-    }
+    accesskit_node_builder_set_children(builder, lines, code->semantic_children);
     tkui_code_selection selected = tkui_code_document_selection(code->document, 0);
     accesskit_text_selection selection = { code_text_position(code, selected.anchor),
                                            code_text_position(code, selected.caret) };
