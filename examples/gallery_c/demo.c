@@ -3,9 +3,12 @@
  * @brief Shows the library capabilities on C99 and saves the selected theme.
  */
 #include "tactik/tui.h"
+#include "tactik/tkui_system.h"
 #include "demo_view.h"
 #include "demo_api.h"
+#if defined(TACTIK_EXAMPLE_SMOKE) && defined(TACTIK_DEMO_SDL)
 #include "demo_sdl_smoke.h"
+#endif
 
 /**
  * @brief Updates the information for the selected demo tab.
@@ -272,10 +275,8 @@ static int demo(void)
             demo_api_smoke_windows(&api);
 #ifdef TACTIK_DEMO_SDL
             /* Select a gallery page before the smoke driver captures the presented surface. */
-            const char *page =
-                SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "TACTIK_DEMO_CAPTURE_PAGE");
-            const char *mode =
-                SDL_GetEnvironmentVariable(SDL_GetEnvironment(), "TACTIK_DEMO_SMOKE");
+            const char *page = tkui_environment_utf8("TACTIK_DEMO_CAPTURE_PAGE");
+            const char *mode = tkui_environment_utf8("TACTIK_DEMO_SMOKE");
             if (mode && (strcmp(mode, "sprites") == 0 || strcmp(mode, "sprites_classic") == 0 ||
                          strcmp(mode, "sprites_classic_dark") == 0))
             {

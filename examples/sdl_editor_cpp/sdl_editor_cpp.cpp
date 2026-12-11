@@ -1,7 +1,4 @@
 /** @file sdl_editor_cpp.cpp @brief The same UTF-8 SDL3 scene compiled by strict C++14 with CRT. */
-#define SDL_MAIN_HANDLED
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
 #include <cstring>
 #include "../shared/sdl_editor_view.h"
 
@@ -22,6 +19,12 @@ int main(int argc, char **argv)
     {
         smoke = 2;
     }
-    SDL_SetMainReady();
+#ifndef TACTIK_EXAMPLE_SMOKE
+    if (smoke)
+    {
+        fprintf(stderr, "Smoke mode requires BUILD_TESTING=ON\n");
+        return 1;
+    }
+#endif
     return sdl_editor_demo_run(smoke);
 }

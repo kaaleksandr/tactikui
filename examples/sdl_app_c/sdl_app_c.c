@@ -1,6 +1,9 @@
 /** @file sdl_app_c.c @brief Public UTF-8 SDL example C99 with normal CRT main. */
 #include "../shared/sdl_app_scene.h"
-#include "../shared/sdl_app_smoke.h"
+#include "../shared/sdl_app_options.h"
+#ifdef TACTIK_EXAMPLE_SMOKE
+#include "sdl_app_smoke.h"
+#endif
 #include "../shared/sdl_app_icon.h"
 
 /**
@@ -12,7 +15,9 @@
 int main(int argc, char **argv)
 {
     sdl_app_scene scene = { 0 };
+#ifdef TACTIK_EXAMPLE_SMOKE
     sdl_app_smoke smoke;
+#endif
     tkui_window *window;
     tkui_widget *root, *form, *name, *password, *footer, *toggle, *choice, *repeat, *link, *bar;
     tkui_widget *menu_row, *dropdown, *split, *toggle_split;
@@ -22,6 +27,13 @@ int main(int argc, char **argv)
     tkui_widget *picture_row, *zoom, *fill, *animated, *rating;
     tkui_widget *list_row, *list, *box;
     int mode = sdl_app_example_mode(argc, argv), result = 1;
+#ifndef TACTIK_EXAMPLE_SMOKE
+    if (mode > 0)
+    {
+        fprintf(stderr, "Smoke mode requires BUILD_TESTING=ON\n");
+        return 1;
+    }
+#endif
     if (mode < 0)
     {
         return 1;
@@ -140,13 +152,26 @@ int main(int argc, char **argv)
         goto cleanup;
     }
     tkui_window_show(window);
-    if (tkui_app_last_status(scene.app) != TKUI_OK || !sdl_app_smoke_start(&smoke, mode, &scene))
+    if (tkui_app_last_status(scene.app) != TKUI_OK)
     {
         goto cleanup;
     }
+#ifdef TACTIK_EXAMPLE_SMOKE
+    if (!sdl_app_smoke_start(&smoke, mode, &scene))
+    {
+        goto cleanup;
+    }
+#endif
     result = tkui_app_run(scene.app);
+#ifdef TACTIK_EXAMPLE_SMOKE
     result = sdl_app_smoke_finish(
         &smoke, scene.app, result, scene.menu_commands, scene.list_activated, &scene);
+#else
+    if (tkui_app_last_status(scene.app) != TKUI_OK)
+    {
+        result = 1;
+    }
+#endif
 
 cleanup:
     /* Closing an incomplete package on error does not start the partial scene measurement. */

@@ -1529,6 +1529,50 @@ tkui_status tkui_window_set_client_size(tkui_window *window, int width, int heig
  * @return TKUI_OK on success, or an error code.
  */
 tkui_status tkui_window_get_client_size(const tkui_window *window, int *width, int *height);
+
+/**
+ * @brief Read the current client size and the display's usable area for window placement.
+ * @param window Borrowed live window on the UI thread.
+ * @param client_size Optional client rectangle with origin zero.
+ * @param work_area Optional usable display rectangle in desktop coordinates.
+ * @return OK, ARGUMENT, THREAD or PLATFORM. At least one output is required. All measurements
+ *     use window-system coordinates, as accepted by tkui_window_set_position.
+ */
+tkui_status tkui_window_get_screen_geometry(const tkui_window *window,
+                                            tkui_rect *client_size,
+                                            tkui_rect *work_area);
+
+/**
+ * @brief Request a window position in the window system's desktop coordinate space.
+ * @param window Borrowed live window on the UI thread.
+ * @param x Horizontal desktop coordinate.
+ * @param y Vertical desktop coordinate.
+ * @return OK on submission, ARGUMENT, THREAD or PLATFORM if placement is unavailable.
+ */
+tkui_status tkui_window_set_position(tkui_window *window, int x, int y);
+
+/**
+ * @brief Ask the window system to raise and activate a shown window.
+ * @param window Borrowed live window on the UI thread.
+ * @return OK on submission, ARGUMENT, THREAD or PLATFORM on failure.
+ */
+tkui_status tkui_window_raise(tkui_window *window);
+
+/**
+ * @brief Request entering or leaving desktop fullscreen.
+ * @param window Borrowed live window on the UI thread.
+ * @param fullscreen Nonzero to enter fullscreen, zero to restore the previous window state.
+ * @return OK on submission, ARGUMENT, THREAD or PLATFORM on failure. The request can be asynchronous.
+ */
+tkui_status tkui_window_set_fullscreen(tkui_window *window, int fullscreen);
+
+/**
+ * @brief Read the window system's current fullscreen state.
+ * @param window Borrowed live window on the UI thread.
+ * @param fullscreen Required output, assigned one in fullscreen or zero otherwise.
+ * @return OK, ARGUMENT, THREAD or PLATFORM on failure. Output changes on success.
+ */
+tkui_status tkui_window_get_fullscreen(const tkui_window *window, int *fullscreen);
 /**
  * @brief Limits the size of the inner area at the given points; zero means no limit.
  * @param window The current thread window; NULL is not allowed.

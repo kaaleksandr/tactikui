@@ -1,7 +1,9 @@
 /** @file tkui_sdl.c @brief Real SDL3 windows, CPU surfaces and independent UI events. */
+#define SDL_MAIN_HANDLED
 #include "tkui_sdl.h"
 #include "tactik/tkui_unicode.h"
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
@@ -346,6 +348,7 @@ tkui_sdl_status tkui_sdl_initialize(void)
     }
     if (!tkui_sdl_references)
     {
+        SDL_SetMainReady();
         /* Otherwise XIM/Fcitx leaves preedit with the server and does not send SDL_TEXT_EDITING. */
         if (!SDL_GetHint(SDL_HINT_IME_IMPLEMENTED_UI))
         {

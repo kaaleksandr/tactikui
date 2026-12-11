@@ -3,7 +3,7 @@
 #define TACTIK_DEMO_SDL_SMOKE_H
 #if defined(TACTIK_EXAMPLE_SMOKE) && defined(TACTIK_DEMO_SDL)
 #define SDL_MAIN_HANDLED
-#include "../shared/sdl_smoke_surface.h"
+#include "sdl_smoke_surface.h"
 
 /** @brief The state of one smoke UI thread borrowing the main window before exiting run. */
 static struct

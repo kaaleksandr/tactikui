@@ -10,7 +10,7 @@ if(NOT DEFINED TACTIK_API_INCLUDE OR NOT DEFINED TACTIK_API_OUTPUT)
 endif()
 
 set(symbols)
-foreach(header IN ITEMS tui.h tkui_utf8.h tkui_code_editor.h tkui_code_document.h tkui_code_syntax.h tkui_code_view.h)
+foreach(header IN ITEMS tui.h tkui_utf8.h tkui_code_editor.h tkui_code_document.h tkui_code_syntax.h tkui_code_view.h tkui_system.h)
     file(READ "${TACTIK_API_INCLUDE}/${header}" contents)
     # Comments may contain example calls; they are not ABI announcements.
     string(REGEX REPLACE "/\\*([^*]|\\*+[^*/])*\\*+/" "" contents "${contents}")
@@ -41,6 +41,7 @@ set(source [=[/** @file api-link.c @brief Verifies that every public C ABI symbo
 #else
 #include <tactik/tkui_utf8.h>
 #endif
+#include <tactik/tkui_system.h>
 #include <stddef.h>
 
 /** @brief General type is used only for storage of addresses; call through it is forbidden. */

@@ -7,7 +7,9 @@
 #include "cpp_gallery_code.hpp"
 #include "cpp_gallery_inspector.hpp"
 #include "cpp_gallery_windows.hpp"
+#ifdef TACTIK_EXAMPLE_SMOKE
 #include "cpp_gallery_smoke.hpp"
+#endif
 #include "cpp_gallery_sprite_theme.hpp"
 #include "../shared/demo_chart_data.h"
 #include <cstdio>

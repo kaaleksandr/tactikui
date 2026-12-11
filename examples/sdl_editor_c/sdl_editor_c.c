@@ -1,14 +1,11 @@
 /** @file sdl_editor_c.c @brief Runs the UTF-8 SDL3 scene as a regular C99 program with a CRT. */
-#define SDL_MAIN_HANDLED
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
 #include "../shared/sdl_editor_view.h"
 
 /**
  * @brief Runs the example --smoke or --smoke-high-contrast with local HC policy.
  * @param argc Number of CRT arguments; not less than 1.
  * @param argv Borrowed CRT array; only ASCII auto-check parameters are recognized.
- * @return 0 on success, otherwise 1; UTF-8 font path is read from the SDL environment.
+ * @return 0 on success, otherwise 1; UTF-8 font path is read from the environment.
  */
 int main(int argc, char **argv)
 {
@@ -21,6 +18,12 @@ int main(int argc, char **argv)
     {
         smoke = 2;
     }
-    SDL_SetMainReady();
+#ifndef TACTIK_EXAMPLE_SMOKE
+    if (smoke)
+    {
+        fprintf(stderr, "Smoke mode requires BUILD_TESTING=ON\n");
+        return 1;
+    }
+#endif
     return sdl_editor_demo_run(smoke);
 }

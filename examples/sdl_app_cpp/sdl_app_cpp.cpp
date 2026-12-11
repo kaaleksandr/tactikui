@@ -1,7 +1,10 @@
 /** @file sdl_app_cpp.cpp @brief A public SDL example with C++14 RAII, typed components and UTF-8 events. */
 #include <tactik/tkui_utf8.hpp>
 #include "../shared/sdl_app_scene.h"
-#include "../shared/sdl_app_smoke.h"
+#include "../shared/sdl_app_options.h"
+#ifdef TACTIK_EXAMPLE_SMOKE
+#include "sdl_app_smoke.h"
+#endif
 #include "../shared/sdl_app_icon.h"
 
 /**
@@ -13,8 +16,17 @@
 int main(int argc, char **argv)
 {
     sdl_app_scene scene = {};
+#ifdef TACTIK_EXAMPLE_SMOKE
     sdl_app_smoke smoke;
+#endif
     const int mode = sdl_app_example_mode(argc, argv);
+#ifndef TACTIK_EXAMPLE_SMOKE
+    if (mode > 0)
+    {
+        fprintf(stderr, "Smoke mode requires BUILD_TESTING=ON\n");
+        return 1;
+    }
+#endif
     if (mode < 0)
     {
         return 1;
@@ -148,13 +160,21 @@ int main(int argc, char **argv)
         return 1;
     }
     window.end_update().show();
-    if (window.status() != TKUI_OK || app.last_status() != TKUI_OK ||
-        !sdl_app_smoke_start(&smoke, mode, &scene))
+    if (window.status() != TKUI_OK || app.last_status() != TKUI_OK)
     {
         return 1;
     }
-    /* A separate run guarantees the reading of the command counter after callback in C++14. */
+#ifdef TACTIK_EXAMPLE_SMOKE
+    if (!sdl_app_smoke_start(&smoke, mode, &scene))
+    {
+        return 1;
+    }
+#endif
     const int result = app.run();
+#ifdef TACTIK_EXAMPLE_SMOKE
     return sdl_app_smoke_finish(
         &smoke, app.get(), result, scene.menu_commands, scene.list_activated, &scene);
+#else
+    return app.last_status() == TKUI_OK ? result : 1;
+#endif
 }

@@ -1,7 +1,7 @@
 /** @file code_pad_smoke.h @brief Checks the file editor, tab history and the actual frame. */
 #ifndef TACTIK_CODE_PAD_SMOKE_H
 #define TACTIK_CODE_PAD_SMOKE_H
-#include "../shared/sdl_smoke_surface.h"
+#include "sdl_smoke_surface.h"
 
 /** @brief The validation state of the presented frame; lives until app_run returns. */
 typedef struct pad_smoke_frame

@@ -2,7 +2,7 @@
 #ifndef TACTIK_CODE_VIEW_SMOKE_H
 #define TACTIK_CODE_VIEW_SMOKE_H
 
-#include "../shared/sdl_smoke_surface.h"
+#include "sdl_smoke_surface.h"
 
 /** @brief Frame check data borrowed by the handler only for the app_run time. */
 typedef struct code_view_frame

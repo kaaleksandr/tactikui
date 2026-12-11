@@ -9,9 +9,6 @@
 #include <cstring>
 #include <memory>
 #include <new>
-#if defined(TACTIK_EXAMPLE_SMOKE) && defined(TACTIK_DEMO_SDL)
-#include <SDL3/SDL_surface.h>
-#endif
 
 namespace gallery
 {
@@ -479,44 +476,5 @@ inline bool build_code(tactik::widget page, code_page &state)
     return state.result == TKUI_OK;
 }
 
-#if defined(TACTIK_EXAMPLE_SMOKE) && defined(TACTIK_DEMO_SDL)
-/**
- * @brief Looks for the pixel of the directive color within the glyphs of the first token of the editor shown.
- * @param state Live tab of the current window after the first presentation.
- * @param surface The borrowed window surface in physical pixels or nullptr.
- * @param theme The active palette of the current frame application.
- * @param high_contrast true when displaying in high contrast system colors.
- * @return true when the glyph is displayed in the directive color, false when expected or error.
- */
-inline bool code_smoke_pixels(const code_page &state,
-                              SDL_Surface *surface,
-                              const tactik::theme &theme,
-                              bool high_contrast) noexcept
-{
-    tactik::pixel_rect first{}, last{};
-    tactik::code_theme palette{};
-    if (!surface || !state.editor.anchor(0, first) || !state.editor.anchor(8, last) ||
-        tactik::make_code_theme(palette, theme, high_contrast) != TKUI_OK)
-    {
-        return false;
-    }
-    const auto color = palette.tokens[TKUI_CODE_TOKEN_DIRECTIVE].color;
-    for (int y = first.y; y < first.y + first.height && y < surface->h; ++y)
-    {
-        for (int x = first.x + 1; x < last.x && x < surface->w; ++x)
-        {
-            Uint8 r, g, b, alpha;
-            if (SDL_ReadSurfacePixel(surface, x, y, &r, &g, &b, &alpha) &&
-                std::abs(int(r) - int((color >> 16) & 255)) <= 12 &&
-                std::abs(int(g) - int((color >> 8) & 255)) <= 12 &&
-                std::abs(int(b) - int(color & 255)) <= 12)
-            {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-#endif
 }
 #endif

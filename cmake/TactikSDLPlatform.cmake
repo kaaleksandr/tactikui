@@ -30,6 +30,7 @@ endif()
 function(tactik_add_sdl_platform target core)
     add_library(${target} STATIC
         "${TACTIK_SDL_PLATFORM_ROOT}/src/platform/tkui_sdl.c"
+        "${TACTIK_SDL_PLATFORM_ROOT}/src/platform/tkui_sdl_system.c"
         "${TACTIK_SDL_PLATFORM_ROOT}/src/platform/tkui_sdl_loop.c"
         "${TACTIK_SDL_PLATFORM_ROOT}/src/platform/tkui_sdl_preferences.c"
         "${TACTIK_SDL_PLATFORM_ROOT}/src/platform/tkui_sdl_input.c"

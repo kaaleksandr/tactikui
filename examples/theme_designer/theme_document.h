@@ -3,7 +3,7 @@
 #define TACTIK_EXAMPLE_THEME_DOCUMENT_H
 
 #include <tactik/tkui_utf8.h>
-#include <SDL3/SDL.h>
+#include "tactik/tkui_system.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -320,24 +320,15 @@ static size_t theme_format(tkui_theme_utf8 *theme, int format, char output[THEME
 static int theme_load(const char *path, tkui_theme_utf8 *output)
 {
     char data[THEME_OUTPUT_CAPACITY];
-    SDL_IOStream *file = SDL_IOFromFile(path, "rb");
-    size_t bytes = 0;
-    int complete;
-    if (!file)
+    unsigned char *file;
+    size_t bytes;
+    if (tkui_file_read_utf8(path, sizeof(data) - 1, &file, &bytes) != TKUI_OK)
     {
         return 0;
     }
-    while (bytes < sizeof(data))
-    {
-        size_t count = SDL_ReadIO(file, data + bytes, sizeof(data) - bytes);
-        if (!count)
-        {
-            break;
-        }
-        bytes += count;
-    }
-    complete = SDL_GetIOStatus(file) == SDL_IO_STATUS_EOF;
-    if (!SDL_CloseIO(file) || !complete || bytes >= sizeof(data) || memchr(data, 0, bytes))
+    memcpy(data, file, bytes);
+    tkui_free(file);
+    if (memchr(data, 0, bytes))
     {
         return 0;
     }
@@ -354,20 +345,7 @@ static int theme_load(const char *path, tkui_theme_utf8 *output)
 static int theme_save(const char *path, tkui_theme_utf8 *theme)
 {
     char data[THEME_OUTPUT_CAPACITY];
-    char *temporary = NULL;
-    int saved;
     size_t bytes = theme_format(theme, 0, data);
-    if (SDL_asprintf(
-            &temporary, "%s.%llu.tmp", path, (unsigned long long)SDL_GetPerformanceCounter()) < 0)
-    {
-        return 0;
-    }
-    saved = SDL_SaveFile(temporary, data, bytes) && SDL_RenamePath(temporary, path);
-    if (!saved)
-    {
-        SDL_RemovePath(temporary);
-    }
-    SDL_free(temporary);
-    return saved;
+    return tkui_file_replace_utf8(path, data, bytes) == TKUI_OK;
 }
 #endif

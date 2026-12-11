@@ -153,6 +153,7 @@ if(TACTIK_BUILD_SDL_APP_TEXT)
             "${TACTIK_ROOT}/include/tactik/tkui_code_document.h"
             "${TACTIK_ROOT}/include/tactik/tkui_code_syntax.h"
             "${TACTIK_ROOT}/include/tactik/tkui_code_view.h"
+            "${TACTIK_ROOT}/include/tactik/tkui_system.h"
         VERBATIM)
     foreach(language IN ITEMS c cpp)
         set(target "test_sdl_api_link_${language}")

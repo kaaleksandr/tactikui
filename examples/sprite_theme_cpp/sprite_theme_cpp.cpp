@@ -1,7 +1,6 @@
 /** @file sprite_theme_cpp.cpp @brief Preview a PNG atlas and sprite region map in C++14. */
-#define SDL_MAIN_HANDLED
 #include "tactik/tui.hpp"
-#include <SDL3/SDL_main.h>
+#include "tactik/tkui_system.h"
 #include <cstdio>
 
 /**
@@ -10,7 +9,7 @@
  * @param argv Borrowed UTF-8 arguments containing the atlas and map paths.
  * @return Event loop result, or 1 if arguments or application setup fail.
  */
-static int SDLCALL run_preview(int argc, char **argv)
+static int run_preview(int argc, char **argv)
 {
     if (argc != 3)
     {
@@ -84,12 +83,12 @@ static int SDLCALL run_preview(int argc, char **argv)
 }
 
 /**
- * @brief Run the preview with SDL's UTF-8 command-line handling on Windows.
+ * @brief Run the preview with UTF-8 command-line arguments on Windows.
  * @param argc Number of native command-line arguments, including the executable.
  * @param argv Borrowed native command-line arguments.
- * @return Preview exit code, or a startup error from SDL.
+ * @return Preview exit code, or a startup error.
  */
 int main(int argc, char **argv)
 {
-    return SDL_RunApp(argc, argv, run_preview, nullptr);
+    return tkui_run_main_utf8(argc, argv, run_preview);
 }

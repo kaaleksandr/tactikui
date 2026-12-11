@@ -1,5 +1,4 @@
 /** @file tkui_sdl_app.c @brief Public app/window UTF-8 over SDL and common loop/theme. */
-#define SDL_MAIN_HANDLED
 #include "tkui_sdl_app_internal.h"
 #ifdef TACTIK_ACCESSIBILITY
 #include "tkui_sdl_accessibility.h"
@@ -46,7 +45,6 @@
 #include <tactik/core/tkui_layout.h>
 #include <tactik/core/tkui_choice.h>
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
 #include <limits.h>
 #include <string.h>
 #include <wchar.h>
@@ -4527,6 +4525,142 @@ void *tkui_native_handle(const tkui_widget *widget)
 }
 
 /**
+ * @brief Validate a public window and borrow its backend window.
+ * @param window Borrowed window handle from the UI thread, possibly NULL.
+ * @param native Required output for the borrowed backend handle.
+ * @return OK or the window or backend error. Output changes on success.
+ */
+static tkui_status app_get_native_window(const tkui_window *window, SDL_Window **native)
+{
+    tkui_status status = app_window_check(window);
+    if (status == TKUI_OK)
+    {
+        void *handle = NULL;
+        status = app_sdl_status(tkui_sdl_window_native_handle(window->native, &handle));
+        if (status == TKUI_OK)
+        {
+            *native = (SDL_Window *)handle;
+        }
+    }
+    return status;
+}
+
+/**
+ * @brief Read the client's size and display work area in desktop units.
+ * @param window Borrowed live window of the UI thread.
+ * @param client_size Optional client rectangle output.
+ * @param work_area Optional display rectangle output.
+ * @return OK or ARGUMENT, THREAD or PLATFORM. Outputs change only on success.
+ */
+tkui_status tkui_window_get_screen_geometry(const tkui_window *window,
+                                            tkui_rect *client_size,
+                                            tkui_rect *work_area)
+{
+    SDL_Window *native;
+    tkui_rect client = { 0 };
+    SDL_Rect desktop;
+    tkui_status status = app_get_native_window(window, &native);
+    if (status != TKUI_OK)
+    {
+        return status;
+    }
+    if (!client_size && !work_area)
+    {
+        return tkui_sdl_app_remember(window->state.app, TKUI_ERROR_ARGUMENT);
+    }
+    if ((client_size && !SDL_GetWindowSize(native, &client.width, &client.height)) ||
+        (work_area && !SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(native), &desktop)))
+    {
+        return tkui_sdl_app_remember(window->state.app, TKUI_ERROR_PLATFORM);
+    }
+    if (client_size)
+    {
+        *client_size = client;
+    }
+    if (work_area)
+    {
+        *work_area = (tkui_rect){ desktop.x, desktop.y, desktop.w, desktop.h };
+    }
+    return tkui_sdl_app_remember(window->state.app, TKUI_OK);
+}
+
+/**
+ * @brief Request an absolute desktop position for the window.
+ * @param window Borrowed live window of the UI thread.
+ * @param x Horizontal desktop coordinate.
+ * @param y Vertical desktop coordinate.
+ * @return OK on submission or a validation or platform error.
+ */
+tkui_status tkui_window_set_position(tkui_window *window, int x, int y)
+{
+    SDL_Window *native;
+    tkui_status status = app_get_native_window(window, &native);
+    if (status != TKUI_OK)
+    {
+        return status;
+    }
+    return tkui_sdl_app_remember(
+        window->state.app, SDL_SetWindowPosition(native, x, y) ? TKUI_OK : TKUI_ERROR_PLATFORM);
+}
+
+/**
+ * @brief Request activation of a shown window.
+ * @param window Borrowed live window of the UI thread.
+ * @return OK on submission or a validation or platform error.
+ */
+tkui_status tkui_window_raise(tkui_window *window)
+{
+    SDL_Window *native;
+    tkui_status status = app_get_native_window(window, &native);
+    if (status != TKUI_OK)
+    {
+        return status;
+    }
+    return tkui_sdl_app_remember(window->state.app,
+                                 SDL_RaiseWindow(native) ? TKUI_OK : TKUI_ERROR_PLATFORM);
+}
+
+/**
+ * @brief Submit an asynchronous desktop fullscreen request.
+ * @param window Borrowed live window of the UI thread.
+ * @param fullscreen Nonzero to enter fullscreen or zero to restore the previous state.
+ * @return OK on submission or a validation or platform error.
+ */
+tkui_status tkui_window_set_fullscreen(tkui_window *window, int fullscreen)
+{
+    SDL_Window *native;
+    tkui_status status = app_get_native_window(window, &native);
+    if (status != TKUI_OK)
+    {
+        return status;
+    }
+    status = SDL_SetWindowFullscreen(native, fullscreen != 0) ? TKUI_OK : TKUI_ERROR_PLATFORM;
+    return tkui_sdl_app_remember(window->state.app, status);
+}
+
+/**
+ * @brief Read the fullscreen state reported by the window system.
+ * @param window Borrowed live window of the UI thread.
+ * @param fullscreen Required output, assigned one in fullscreen or zero otherwise.
+ * @return OK or a validation or platform error. Output changes on success.
+ */
+tkui_status tkui_window_get_fullscreen(const tkui_window *window, int *fullscreen)
+{
+    SDL_Window *native;
+    tkui_status status = app_get_native_window(window, &native);
+    if (status != TKUI_OK)
+    {
+        return status;
+    }
+    if (!fullscreen)
+    {
+        return tkui_sdl_app_remember(window->state.app, TKUI_ERROR_ARGUMENT);
+    }
+    *fullscreen = (SDL_GetWindowFlags(native) & SDL_WINDOW_FULLSCREEN) != 0;
+    return tkui_sdl_app_remember(window->state.app, TKUI_OK);
+}
+
+/**
  * @brief Converts the physical sign offset to DIP with rounding from zero to half.
  * @param pixels The difference of coordinates int32_t or a non-negative physical size.
  * @param scale Positive end display scale window.
@@ -6632,7 +6766,7 @@ static tkui_status app_refresh_theme(tkui_app *app)
 /**
  * @brief Creates an SDL application with a blue palette that follows system mode.
  * @return Owner application or NULL on thread/initialization/memory/topic error.
- * @note The first call belongs to the main thread; SDL_SetMainReady is executed by the backend.
+ * @note The first call belongs to the main thread.
  */
 tkui_app *tkui_app_create(void)
 {
@@ -6643,7 +6777,6 @@ tkui_app *tkui_app_create(void)
         return NULL;
     }
     sdl_app_transaction = 1;
-    SDL_SetMainReady();
     if (tkui_sdl_initialize() != TKUI_SDL_OK)
     {
         sdl_app_transaction = 0;

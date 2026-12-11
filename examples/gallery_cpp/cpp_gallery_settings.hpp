@@ -3,39 +3,27 @@
 #define TACTIK_CPP_GALLERY_SETTINGS_HPP
 
 #include <tactik/tkui_utf8.hpp>
-#include <SDL3/SDL_filesystem.h>
-#include <SDL3/SDL_stdinc.h>
+#include <tactik/tkui_system.h>
 #include <array>
-#include <atomic>
-#include <cerrno>
-#include <cstdio>
 #include <cstring>
 #include <memory>
-#include <new>
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
 
 namespace gallery
 {
 namespace settings
 {
-/** @brief The path of arbitrary length belongs to the SDL allocator, the file is the standard CRT. */
-using path_string = std::unique_ptr<char, decltype(&SDL_free)>;
-// The explicit signature separates the function pointer from the service attributes of the glibc headers.
-using file_stream = std::unique_ptr<std::FILE, int (*)(std::FILE *)>;
+/** @brief Owns a UTF-8 path allocated by Tactik UI. */
+using path_string = std::unique_ptr<char, decltype(&tkui_free)>;
 
 /**
- * @brief Reads the environment variable in UTF-8. On Windows SDL gets the default UTF-16.
+ * @brief Reads the environment variable in UTF-8.
  * @param name The ASCII constant name of the variable with zero, not nullptr.
- * @return Borrowing a non-empty SDL string or nullptr when encoding is missing or incorrect.
+ * @return Borrowed non-empty value or nullptr when missing or invalid.
  */
 inline const char *environment(const char *name) noexcept
 {
-    const char *value = SDL_getenv(name);
-    return value && *value && tactik::utf8::valid(value) ? value : nullptr;
+    const char *value = tkui_environment_utf8(name);
+    return value && *value ? value : nullptr;
 }
 
 /**
@@ -47,11 +35,17 @@ inline path_string user_path() noexcept
     const char *disabled = environment("TACTIK_DEMO_DISABLE_SETTINGS");
     if (disabled && std::strcmp(disabled, "1") == 0)
     {
-        return { nullptr, &SDL_free };
+        return { nullptr, &tkui_free };
     }
     if (const char *path = environment("TACTIK_DEMO_SETTINGS_PATH"))
     {
-        return { SDL_strdup(path), &SDL_free };
+        const auto bytes = std::strlen(path) + 1;
+        auto *copy = static_cast<char *>(tkui_alloc(bytes));
+        if (copy)
+        {
+            std::memcpy(copy, path, bytes);
+        }
+        return { copy, &tkui_free };
     }
     const char *suffix = "/tactik-ui-demo.conf";
 #ifdef _WIN32
@@ -67,34 +61,19 @@ inline path_string user_path() noexcept
     char *result = nullptr;
     if (directory)
     {
-        SDL_asprintf(&result, "%s%s", directory, suffix);
-    }
-    return { result, &SDL_free };
-}
-
-/**
- * @brief Opens the UTF-8 path for reading or for exclusive creation of a temporary file.
- * @param path A valid non-empty UTF-8 path with a zero, not a nullptr.
- * @param create true creates a new file, false reads an existing one.
- * @return The only owner of the stream, empty on failure. EEXIST reports a busy name.
- */
-inline file_stream open_file(const char *path, bool create) noexcept
-{
-    std::FILE *stream = nullptr;
-#ifdef _WIN32
-    const size_t count = tactik::utf8::to_wide(path, nullptr, 0);
-    if (count && count <= SIZE_MAX / sizeof(wchar_t))
-    {
-        std::unique_ptr<wchar_t[]> wide(new (std::nothrow) wchar_t[count]);
-        if (wide && tactik::utf8::to_wide(path, wide.get(), count))
+        const auto prefix = std::strlen(directory);
+        const auto tail = std::strlen(suffix) + 1;
+        if (prefix <= SIZE_MAX - tail)
         {
-            _wfopen_s(&stream, wide.get(), create ? L"wbx" : L"rb");
+            result = static_cast<char *>(tkui_alloc(prefix + tail));
+        }
+        if (result)
+        {
+            std::memcpy(result, directory, prefix);
+            std::memcpy(result + prefix, suffix, tail);
         }
     }
-#else
-    stream = std::fopen(path, create ? "wbx" : "rb");
-#endif
-    return { stream, &std::fclose };
+    return { result, &tkui_free };
 }
 
 /**
@@ -133,20 +112,19 @@ inline std::array<unsigned char, 16> encode(tactik::theme_preset preset,
  */
 inline bool read(const char *path, tactik::theme_preset &preset, tactik::theme_mode &mode) noexcept
 {
-    if (!path || !*path || !tactik::utf8::valid(path))
-    {
-        return false;
-    }
-    auto file = open_file(path, false);
-    if (!file)
-    {
-        return false;
-    }
+    unsigned char *data = nullptr;
+    size_t size = 0;
     std::array<unsigned char, 16> bytes{};
-    const bool complete = std::fread(bytes.data(), 1, bytes.size(), file.get()) == bytes.size() &&
-                          std::fgetc(file.get()) == EOF && std::feof(file.get()) &&
-                          !std::ferror(file.get());
-    if (std::fclose(file.release()) != 0 || !complete || bytes[8] >= TKUI_THEME_PRESET_COUNT ||
+    if (tkui_file_read_utf8(path, bytes.size(), &data, &size) != TKUI_OK)
+    {
+        return false;
+    }
+    if (size == bytes.size())
+    {
+        std::memcpy(bytes.data(), data, size);
+    }
+    tkui_free(data);
+    if (size != bytes.size() || bytes[8] >= TKUI_THEME_PRESET_COUNT ||
         bytes[12] > TKUI_THEME_MODE_DARK)
     {
         return false;
@@ -177,43 +155,8 @@ inline bool write(const char *path, tactik::theme_preset preset, tactik::theme_m
     {
         return false;
     }
-#ifdef _WIN32
-    const int process = _getpid();
-#else
-    const int process = getpid();
-#endif
-    static std::atomic<unsigned long> sequence{ 0 };
     const auto bytes = encode(preset, mode);
-    // The previous process may have ended between writing and renaming. Mode x
-    // keeps the old temporary file until the new query picks a free name.
-    for (;;)
-    {
-        char *name = nullptr;
-        SDL_asprintf(&name, "%s.cpp-%d-%lu.tmp", path, process, ++sequence);
-        path_string temporary(name, &SDL_free);
-        if (!temporary)
-        {
-            return false;
-        }
-        errno = 0;
-        auto file = open_file(temporary.get(), true);
-        if (!file)
-        {
-            if (errno == EEXIST)
-            {
-                continue;
-            }
-            return false;
-        }
-        const bool complete =
-            std::fwrite(bytes.data(), 1, bytes.size(), file.get()) == bytes.size();
-        if (std::fclose(file.release()) == 0 && complete && SDL_RenamePath(temporary.get(), path))
-        {
-            return true;
-        }
-        SDL_RemovePath(temporary.get());
-        return false;
-    }
+    return tkui_file_replace_utf8(path, bytes.data(), bytes.size()) == TKUI_OK;
 }
 
 /**

@@ -4,7 +4,7 @@
  */
 #ifndef TACTIK_DEMO_SCROLL_VIEW_H
 #define TACTIK_DEMO_SCROLL_VIEW_H
-#include <SDL3/SDL_stdinc.h>
+#include "tactik/tkui_system.h"
 
 /** @brief The number of rows and nodes that show smooth scrolling. */
 enum demo_scroll_dimensions
@@ -263,7 +263,8 @@ static int demo_scroll_list_find_text(
     {
         int index = (start + offset) % DEMO_SCROLL_ROWS;
         const char *cell = demo_scroll_list_text(index, column, context);
-        if (cell && (prefix ? SDL_strncasecmp(cell, text, length) == 0 : strcmp(cell, text) == 0))
+        if (cell &&
+            (prefix ? tkui_utf8_case_compare_n(cell, text, length) == 0 : strcmp(cell, text) == 0))
         {
             return index;
         }

@@ -1,7 +1,5 @@
 /** @file theme_designer.c @brief Native Tactik UI theme editor and interactive preview. */
-#define SDL_MAIN_HANDLED
 #include "theme_document.h"
-#include <SDL3/SDL_main.h>
 
 /** @brief Two applications share the SDL loop so preview styles cannot obscure editor controls. */
 typedef struct designer
@@ -279,16 +277,23 @@ static void save_document(designer *view, const char *path)
     static const char extension[] = ".tktheme";
     size_t size = strlen(path), suffix_size = sizeof(extension) - 1;
     char *expanded = NULL;
-    if (size < suffix_size || SDL_strcasecmp(path + size - suffix_size, extension))
+    if (size < suffix_size ||
+        tkui_utf8_case_compare_n(path + size - suffix_size, extension, suffix_size))
     {
-        if (SDL_asprintf(&expanded, "%s%s", path, extension) < 0)
+        if (size <= SIZE_MAX - sizeof(extension))
+        {
+            expanded = (char *)tkui_alloc(size + sizeof(extension));
+        }
+        if (!expanded)
         {
             tkui_set_text_utf8(view->status, "Could not prepare the theme file path.");
             return;
         }
+        memcpy(expanded, path, size);
+        memcpy(expanded + size, extension, sizeof(extension));
         path = expanded;
         /* The native overwrite prompt only covers the path returned by the picker. */
-        if (SDL_GetPathInfo(path, NULL) && tkui_message_box_utf8(view->app,
+        if (tkui_path_exists_utf8(path) && tkui_message_box_utf8(view->app,
                                                                  view->window,
                                                                  "Replace theme?",
                                                                  path,
@@ -296,7 +301,7 @@ static void save_document(designer *view, const char *path)
                                                                  TKUI_MESSAGE_ICON_WARNING,
                                                                  1) != TKUI_DIALOG_YES)
         {
-            SDL_free(expanded);
+            tkui_free(expanded);
             return;
         }
     }
@@ -309,7 +314,7 @@ static void save_document(designer *view, const char *path)
     {
         tkui_set_text_utf8(view->status, "Could not write the theme file.");
     }
-    SDL_free(expanded);
+    tkui_free(expanded);
 }
 
 /**
@@ -432,12 +437,8 @@ static void receive(tkui_event_utf8 *event, void *context)
     }
     else if (event->source == view->show_preview)
     {
-        SDL_Window *native = (SDL_Window *)tkui_native_handle(view->preview);
         tkui_window_show(view->preview);
-        if (native)
-        {
-            SDL_RaiseWindow(native);
-        }
+        tkui_window_raise(view->preview);
     }
     else if (event->source == view->apply_preset)
     {
@@ -455,8 +456,9 @@ static void receive(tkui_event_utf8 *event, void *context)
     else if (event->source == view->copy)
     {
         tkui_set_text_utf8(view->status,
-                           SDL_SetClipboardText(view->source) ? "Source copied."
-                                                              : "Could not copy source.");
+                           tkui_clipboard_set_text_utf8(view->source) == TKUI_OK
+                               ? "Source copied."
+                               : "Could not copy source.");
     }
     else if (event->source == view->font)
     {
@@ -709,18 +711,14 @@ static int build_preview(designer *view)
  */
 static void arrange_windows(designer *view)
 {
-    SDL_Window *editor = (SDL_Window *)tkui_native_handle(view->window);
-    SDL_Window *preview = (SDL_Window *)tkui_native_handle(view->preview);
-    SDL_Rect desktop;
-    int editor_width, preview_width;
-    if (editor && preview && SDL_GetWindowSize(editor, &editor_width, NULL) &&
-        SDL_GetWindowSize(preview, &preview_width, NULL) &&
-        SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(editor), &desktop) &&
-        desktop.w >= editor_width + preview_width + 40)
+    tkui_rect editor, preview, desktop;
+    if (tkui_window_get_screen_geometry(view->window, &editor, &desktop) == TKUI_OK &&
+        tkui_window_get_screen_geometry(view->preview, &preview, NULL) == TKUI_OK &&
+        desktop.width >= editor.width + preview.width + 40)
     {
-        int left = desktop.x + (desktop.w - editor_width - preview_width - 20) / 2;
-        SDL_SetWindowPosition(editor, left, desktop.y + 48);
-        SDL_SetWindowPosition(preview, left + editor_width + 20, desktop.y + 48);
+        int left = desktop.x + (desktop.width - editor.width - preview.width - 20) / 2;
+        tkui_window_set_position(view->window, left, desktop.y + 48);
+        tkui_window_set_position(view->preview, left + editor.width + 20, desktop.y + 48);
     }
 }
 
@@ -736,7 +734,6 @@ int main(void)
                                                    0x06b6d4, 0x3b82f6, 0x8b5cf6, 0xec4899 };
     designer view = { 0 };
     int result = 1;
-    SDL_SetMainReady();
     view.app = tkui_app_create();
     view.preview_app = view.app ? tkui_app_create() : NULL;
     if (view.preview_app)

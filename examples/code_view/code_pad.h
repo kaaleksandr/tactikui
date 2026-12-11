@@ -2,7 +2,7 @@
 #ifndef TACTIK_CODE_PAD_H
 #define TACTIK_CODE_PAD_H
 #include "code_pad_files.h"
-#include <SDL3/SDL.h>
+#include "tactik/tkui_system.h"
 #ifdef _WIN32
 #include <shlobj.h>
 #endif
@@ -476,7 +476,7 @@ static int pad_reveal_file(pad_document *doc)
     char name_buffer[48];
     size_t parent = (size_t)(pad_name(doc, name_buffer) - doc->path);
     int relative = doc->path[0] != '/';
-    char *cwd = relative ? SDL_GetCurrentDirectory() : NULL;
+    char *cwd = relative ? tkui_working_directory_utf8() : NULL;
     size_t prefix = cwd ? strlen(cwd) : 0;
     char *url = NULL;
     int result = 0;
@@ -506,10 +506,10 @@ static int pad_reveal_file(pad_document *doc)
             }
         }
         url[used] = 0;
-        result = SDL_OpenURL(url);
+        result = tkui_open_url_utf8(url) == TKUI_OK;
     }
     tkui_free(url);
-    SDL_free(cwd);
+    tkui_free(cwd);
     return result;
 #endif
 }
@@ -1724,7 +1724,8 @@ static void pad_filter_picker(pad_view *view)
             {
                 break;
             }
-            if (snapshot.item.enabled && (!*query || SDL_strcasestr(snapshot.item.text, query)) &&
+            if (snapshot.item.enabled &&
+                (!*query || tkui_utf8_case_find(snapshot.item.text, query)) &&
                 tkui_list_box_add_item_utf8(
                     view->picker_list, snapshot.item.text, &view->palette[i].command) == TKUI_OK)
             {
@@ -1740,7 +1741,7 @@ static void pad_filter_picker(pad_view *view)
             pad_document *doc = view->documents[i];
             char buffer[48];
             const char *label = doc->path ? doc->path : pad_name(doc, buffer);
-            if (!*query || SDL_strcasestr(label, query))
+            if (!*query || tkui_utf8_case_find(label, query))
             {
                 if (tkui_list_box_add_item_utf8(view->picker_list, label, doc) != TKUI_OK)
                 {
@@ -1894,10 +1895,10 @@ static void pad_execute(pad_view *view, int command)
     }
     else if (command == PAD_FULLSCREEN)
     {
-        SDL_Window *window = (SDL_Window *)tkui_native_handle((tkui_widget *)view->window);
-        /* Read the actual state of the window to take into account the switching by OS. */
-        if (!window ||
-            !SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN)))
+        int fullscreen;
+        /* The window manager can also toggle fullscreen. Read its current state. */
+        if (tkui_window_get_fullscreen(view->window, &fullscreen) != TKUI_OK ||
+            tkui_window_set_fullscreen(view->window, !fullscreen) != TKUI_OK)
         {
             pad_notice(view, "Could not switch full-screen mode.");
         }
@@ -1951,7 +1952,8 @@ static void pad_execute(pad_view *view, int command)
             {
                 pad_notice(view, "Save this tab before copying its path.");
             }
-            else if (!SDL_SetClipboardText(copy_name ? pad_name(doc, buffer) : doc->path))
+            else if (tkui_clipboard_set_text_utf8(copy_name ? pad_name(doc, buffer) : doc->path) !=
+                     TKUI_OK)
             {
                 pad_notice(view, "Could not copy the file name or path.");
             }

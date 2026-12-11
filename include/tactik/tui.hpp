@@ -8690,6 +8690,63 @@ public:
     }
 
     /**
+     * @brief Read the client size and usable display area in desktop units.
+     * @param client_size Optional client rectangle with origin zero.
+     * @param work_area Optional usable display rectangle.
+     * @return OK or a window or platform error. At least one output is required.
+     */
+    tkui_status screen_geometry(tkui_rect *client_size, tkui_rect *work_area) const noexcept
+    {
+        const auto result = tkui_window_get_screen_geometry(handle_, client_size, work_area);
+        remember_status(result);
+        return result;
+    }
+
+    /**
+     * @brief Request a window position in desktop coordinates.
+     * @param x Horizontal desktop coordinate.
+     * @param y Vertical desktop coordinate.
+     * @return This window with any error recorded in status().
+     */
+    window &position(int x, int y) noexcept
+    {
+        remember_status(tkui_window_set_position(handle_, x, y));
+        return *this;
+    }
+
+    /**
+     * @brief Ask the window system to raise and activate the shown window.
+     * @return This window with any error recorded in status().
+     */
+    window &raise() noexcept
+    {
+        remember_status(tkui_window_raise(handle_));
+        return *this;
+    }
+
+    /**
+     * @brief Request entering or leaving desktop fullscreen.
+     * @param enabled True to enter fullscreen, false to restore the previous state.
+     * @return This window with any error recorded in status().
+     */
+    window &fullscreen(bool enabled) noexcept
+    {
+        remember_status(tkui_window_set_fullscreen(handle_, enabled));
+        return *this;
+    }
+
+    /**
+     * @brief Read the current fullscreen state reported by the window system.
+     * @return True in fullscreen, false in windowed mode or on error. See status().
+     */
+    bool is_fullscreen() const noexcept
+    {
+        int value = 0;
+        remember_status(tkui_window_get_fullscreen(handle_, &value));
+        return value != 0;
+    }
+
+    /**
      * @brief Limits the size of the inner area; zero upper limit removes the limit.
      * @param min_width Minimum width of content in the pointer; zero removes the restriction.
      * @param min_height Minimum height of content at the points; zero removes the restriction.

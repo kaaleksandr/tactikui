@@ -1,6 +1,7 @@
 /** @file test_demo_settings_cpp.cpp @brief Compatibility of C99 and C++14 gallery settings. */
 #include "../../examples/gallery_cpp/cpp_gallery_settings.hpp"
 #include "../../examples/gallery_c/demo_settings.h"
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 #include <algorithm>
 
