@@ -2620,7 +2620,7 @@ tkui_text_status tkui_text_draw_surface(
 }
 
 /**
- * @brief Calculates position and clip by full glyph height with safe intermediate numbers.
+ * @brief Centers the line and preserves visible ink that fits within a compact clip.
  * @param layout Borrowed layout; not NULL.
  * @param bounds Borrowed ordered boundaries of the element; not NULL.
  * @param padding_x Non-negative horizontal indentation in pixels.
@@ -2663,6 +2663,15 @@ tkui_text_status tkui_text_place_line(const tkui_text_layout *layout,
         x = (int64_t)placement.clip.right - layout->metrics.width;
     }
     y = (int64_t)bounds->top + (height - layout->metrics.height) / 2;
+    if (layout->metrics.ink_height > 0 &&
+        layout->metrics.ink_height <= (int64_t)placement.clip.bottom - placement.clip.top)
+    {
+        /* Keep the usual baseline unless the font's unused ascent or descent clips ink. */
+        int64_t first = (int64_t)placement.clip.top - layout->metrics.ink_y;
+        int64_t last =
+            (int64_t)placement.clip.bottom - layout->metrics.ink_y - layout->metrics.ink_height;
+        y = y < first ? first : y > last ? last : y;
+    }
     if (x < INT_MIN || x > INT_MAX || y < INT_MIN || y > INT_MAX)
     {
         return TKUI_TEXT_LIMIT;

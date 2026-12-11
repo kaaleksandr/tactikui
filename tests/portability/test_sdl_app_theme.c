@@ -166,7 +166,7 @@ static tkui_color sprite_pixel(tkui_window *window)
 enum
 {
     CAPTION_TEST_WIDTH = 240,
-    CAPTION_TEST_HEIGHT = 96
+    CAPTION_TEST_HEIGHT = 104
 };
 
 /** @brief Storage for the background, presented caption and normalized glyph coverage. */
@@ -179,9 +179,29 @@ typedef struct caption_pixels
 } caption_pixels;
 
 /**
+ * @brief Measures the strongest channel change when painting text over a background.
+ * @param before Packed RGB background pixel.
+ * @param after Packed RGB pixel after text painting.
+ * @return Maximum absolute channel difference in the range from 0 to 255.
+ */
+static unsigned char caption_delta(tkui_color before, tkui_color after)
+{
+    int maximum = 0;
+    for (unsigned int shift = 0; shift < 24; shift += 8)
+    {
+        int delta = SDL_abs((int)((before >> shift) & 255) - (int)((after >> shift) & 255));
+        if (delta > maximum)
+        {
+            maximum = delta;
+        }
+    }
+    return (unsigned char)maximum;
+}
+
+/**
  * @brief Captures the same control region before and after setting its text.
  * @param window Borrowed visible fixture window, not NULL.
- * @param control Borrowed button or edit line with fixed dimensions, not NULL.
+ * @param control Borrowed text-bearing control with fixed dimensions, not NULL.
  * @param pixels Writable pixel and mask buffer, not NULL.
  * @return Nonzero if the measured caption has visible glyphs and matches a partial repaint.
  */
@@ -190,7 +210,9 @@ static int capture_caption(tkui_window *window, tkui_widget *control, caption_pi
     SDL_Surface *surface;
     tkui_core_rect box;
     tkui_core_rect dirty;
-    if (tkui_set_text(control, L"") != TKUI_OK || !(surface = sprite_surface(window)))
+    int number = tkui_get_kind(control) == TKUI_NUMBER_BOX;
+    tkui_status status = number ? tkui_number_box_clear(control) : tkui_set_text(control, L"");
+    if (status != TKUI_OK || !(surface = sprite_surface(window)))
     {
         return 0;
     }
@@ -211,7 +233,8 @@ static int capture_caption(tkui_window *window, tkui_widget *control, caption_pi
                 sprite_surface_pixel(surface, box.left + x, box.top + y);
         }
     }
-    if (tkui_set_text(control, L"ÅgjyQ") != TKUI_OK || !(surface = sprite_surface(window)))
+    status = number ? tkui_number_box_set_value(control, -123.5) : tkui_set_text(control, L"ÅgjyQ");
+    if (status != TKUI_OK || !(surface = sprite_surface(window)))
     {
         return 0;
     }
@@ -224,7 +247,7 @@ static int capture_caption(tkui_window *window, tkui_widget *control, caption_pi
             int position = y * pixels->width + x;
             tkui_color color = sprite_surface_pixel(surface, box.left + x, box.top + y);
             pixels->paint[position] = color;
-            pixels->mask[position] = color != pixels->base[position];
+            pixels->mask[position] = caption_delta(pixels->base[position], color);
             if (pixels->mask[position])
             {
                 if (y < pixels->first)
@@ -265,7 +288,7 @@ static int capture_caption(tkui_window *window, tkui_widget *control, caption_pi
 /**
  * @brief Compares compact text pixels against the same text in a tall control.
  * @param window Borrowed visible fixture window, not NULL.
- * @param control Borrowed fixture button or edit line, not NULL.
+ * @param control Borrowed text-bearing fixture control, not NULL.
  * @param height Compact height in DIPs, large enough to hold one line at the chosen font size.
  * @return No return value. Records glyph clipping, alignment and partial repaint failures.
  */
@@ -280,6 +303,24 @@ static void check_caption_pair(tkui_window *window, tkui_widget *control, int he
     layout.height = 68;
     int tall_ok =
         tkui_set_layout(control, &layout) == TKUI_OK && capture_caption(window, control, &tall);
+    if (!compact_ok || !tall_ok || compact.width != tall.width ||
+        compact.last - compact.first != tall.last - tall.first)
+    {
+        fprintf(stderr,
+                "Caption kind %d at %.2fx, %d DIP: compact %d (%d x %d, rows %d), "
+                "reference %d (%d x %d, rows %d)\n",
+                tkui_get_kind(control),
+                window->size.display_scale,
+                height,
+                compact_ok,
+                compact.width,
+                compact.height,
+                compact.last - compact.first,
+                tall_ok,
+                tall.width,
+                tall.height,
+                tall.last - tall.first);
+    }
     CHECK(compact_ok && tall_ok);
     if (compact_ok && tall_ok)
     {
@@ -287,9 +328,27 @@ static void check_caption_pair(tkui_window *window, tkui_widget *control, int he
         CHECK(compact.width == tall.width && compact.last - compact.first == rows);
         if (compact.width == tall.width && compact.last - compact.first == rows)
         {
-            CHECK(!memcmp(compact.mask + compact.first * compact.width,
-                          tall.mask + tall.first * tall.width,
-                          (size_t)rows * compact.width));
+            int matches = 1;
+            for (int index = 0; index < rows * compact.width; ++index)
+            {
+                unsigned char small = compact.mask[compact.first * compact.width + index];
+                unsigned char large = tall.mask[tall.first * tall.width + index];
+                /* An antialiased edge can round to zero over a different surface shade. */
+                if ((!small && large > 1) || (!large && small > 1))
+                {
+                    matches = 0;
+                    break;
+                }
+            }
+            if (!matches)
+            {
+                fprintf(stderr,
+                        "Caption mask mismatch for kind %d at %.2fx, %d DIP\n",
+                        tkui_get_kind(control),
+                        window->size.display_scale,
+                        height);
+            }
+            CHECK(matches);
         }
         /* Odd heights and raster rounding may move the painted glyphs by one physical pixel. */
         CHECK(SDL_abs(compact.first + compact.last - compact.height -
@@ -300,20 +359,36 @@ static void check_caption_pair(tkui_window *window, tkui_widget *control, int he
 /**
  * @brief Exercises control painting shared by the C and C++ galleries.
  * @param app Borrowed fixture application on the UI thread, not NULL.
- * @param kind One of TKUI_BUTTON or TKUI_EDIT_LINE.
+ * @param kind TKUI_BUTTON, TKUI_EDIT_LINE, TKUI_COMBO_BOX (editable) or TKUI_NUMBER_BOX.
  * @return No return value. Creates and destroys a window and reports rendering failures.
  */
 static void preset_caption_pixels(tkui_app *app, tkui_widget_kind kind)
 {
-    tkui_window *window = tkui_window_create(app, L"Theme caption pixels", 250, 150);
+    tkui_window *window = tkui_window_create(app, L"Theme caption pixels", 320, 180);
     CHECK(window);
     if (!window)
     {
         return;
     }
     tkui_widget *root = tkui_window_root(window);
-    tkui_widget *control =
-        kind == TKUI_BUTTON ? tkui_button(root, L"Caption") : tkui_edit_line(root, L"Caption");
+    tkui_widget *control;
+    if (kind == TKUI_COMBO_BOX)
+    {
+        control = tkui_combo_box(root);
+        if (control)
+        {
+            CHECK(tkui_combo_box_set_editable(control, 1) == TKUI_OK);
+        }
+    }
+    else if (kind == TKUI_NUMBER_BOX)
+    {
+        control = tkui_number_box(root, 0.0);
+    }
+    else
+    {
+        control =
+            kind == TKUI_BUTTON ? tkui_button(root, L"Caption") : tkui_edit_line(root, L"Caption");
+    }
     CHECK(control);
     if (!control)
     {
@@ -331,6 +406,8 @@ static void preset_caption_pixels(tkui_app *app, tkui_widget_kind kind)
             window->size.display_scale = 1.0f;
             check_caption_pair(window, control, 26);
             window->size.display_scale = 1.25f;
+            check_caption_pair(window, control, 26);
+            window->size.display_scale = 1.5f;
             check_caption_pair(window, control, 26);
         }
     }
@@ -663,6 +740,8 @@ int main(void)
         builtin_sprite_themes(app);
         preset_caption_pixels(app, TKUI_BUTTON);
         preset_caption_pixels(app, TKUI_EDIT_LINE);
+        preset_caption_pixels(app, TKUI_COMBO_BOX);
+        preset_caption_pixels(app, TKUI_NUMBER_BOX);
 #else
         {
             const tkui_sprite_theme sprites = { 0 };
