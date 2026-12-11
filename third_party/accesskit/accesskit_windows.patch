@@ -202,3 +202,20 @@
      Simple {
          element: IRawElementProviderSimple,
          event_id: UIA_EVENT_ID,
+--- a/src/util.rs
++++ b/src/util.rs
+@@ -43,6 +43,13 @@
+ impl From<String> for Variant {
+     fn from(value: String) -> Self {
+-        let value: BSTR = value.into();
++        // UIA value events carry both copies of a changed multiline document.
++        // Widen large ASCII values in one pass after checking their encoding.
++        let value: BSTR = if value.len() >= 4096 && value.is_ascii() {
++            let wide: Vec<u16> = value.bytes().map(u16::from).collect();
++            BSTR::from_wide(&wide).unwrap()
++        } else {
++            value.into()
++        };
+         Self(value.into())
+     }
+ }

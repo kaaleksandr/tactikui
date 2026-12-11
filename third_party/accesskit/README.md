@@ -6,7 +6,7 @@ The source build requires CMake, Git, Python 3 and rustup. The first run downloa
 
 | Patch | Purpose |
 | --- | --- |
-| `accesskit_windows.patch` | Exposes label providers through LabeledBy, validation messages through HelpText, header and selection patterns for table items, ExpandCollapse for branches, and the removed row ID in ChildRemoved events. |
+| `accesskit_windows.patch` | Exposes label providers through LabeledBy, validation messages through HelpText, header and selection patterns for table items, ExpandCollapse for branches, and the removed row ID in ChildRemoved events. Speeds up conversion of large ASCII values for UI Automation property change events. |
 | `accesskit_consumer.patch` | Preserves reparented nodes, reuses parent links when child IDs stay in the same order and exposes the branch expansion state to the Windows adapter. |
 | `accesskit_atspi_common.patch` | Looks up windows in AT-SPI registration order, reads label IDs from the semantic tree, queues requests to set Unicode text and reuses the multiline editor value when computing text notifications. |
 | `accesskit_unix.patch` | Publishes LABELLED_BY and EditableText.SetTextContents for editable fields over D-Bus. |
