@@ -1,4 +1,4 @@
-"""Package the audited static SDL smoke tests and a standalone Python runner for Windows."""
+"""Package audited static SDL tests and a standalone Python runner for Windows."""
 
 import argparse
 from contextlib import ExitStack
@@ -17,14 +17,32 @@ from pe_audit import audit
 from windows_build import ROOT, TOOLS, architecture, build_directory
 
 
+def ctest_executables(build, pattern):
+    """Return the executable paths of configured Windows tests matching the CTest pattern."""
+    inventory = json.loads(subprocess.check_output(
+        ["ctest", "--test-dir", build, "--show-only=json-v1", "-R", pattern]))
+    executables = []
+    for test in inventory["tests"]:
+        command = test.get("command", [])
+        if not command:
+            raise ValueError(f"Missing executable for {test['name']}")
+        executables.append(Path(command[0]))
+    return executables
+
+
 def main():
     """Collect configured CTest executables, verify the cache and publish a flat SHA256-checked ZIP."""
     parser = argparse.ArgumentParser(description=__doc__)
     architecture(parser, required=True)
     build_directory(parser, required=True)
     parser.add_argument("--output-directory", "-OutputDirectory", type=Path)
-    parser.add_argument("--runtime-profile", "-RuntimeProfile", choices=("SdlSmoke",), default="SdlSmoke")
+    parser.add_argument("--runtime-profile", "-RuntimeProfile", choices=("SdlSmoke", "SdlGui"),
+                        default="SdlSmoke")
+    parser.add_argument("--consumer-build-directory", type=Path,
+                        help="Build of tests/sdl_consumer against the installed SDK for SdlGui.")
     args = parser.parse_args()
+    if (args.runtime_profile == "SdlGui") != bool(args.consumer_build_directory):
+        parser.error("--consumer-build-directory is required for SdlGui only.")
     build = (ROOT / args.build_directory).resolve(strict=True)
     output = (ROOT / (args.output_directory or f"build/runtime-{args.architecture}-sdl")).resolve()
     archive = Path(str(output) + ".zip")
@@ -34,14 +52,11 @@ def main():
     names = subprocess.check_output([sys.executable, runner, "--architecture", args.architecture,
                                      "--runtime-profile", args.runtime_profile, "--list-tests"],
                                     text=True).splitlines()
-    inventory = json.loads(subprocess.check_output(
-        ["ctest", "--test-dir", build, "--show-only=json-v1", "-R", "^sdl_(window|input)$"]))
-    executables = []
-    for test in inventory["tests"]:
-        command = test.get("command", [])
-        if len(command) != 1:
-            raise ValueError(f"Expected a single executable for {test['name']}")
-        executables.append(Path(command[0]))
+    executables = ctest_executables(build, "^sdl_(window|input)$")
+    if args.consumer_build_directory:
+        executables.extend(ctest_executables(build, "^(font_locator|sdl_app_modal|sdl_app_file_native)$"))
+        consumer = (ROOT / args.consumer_build_directory).resolve(strict=True)
+        executables.extend(ctest_executables(consumer, "^sdl_consumer_(c|cpp)$"))
     if not names or sorted(names) != sorted(path.name for path in executables):
         raise ValueError("CTest inventory does not match the runtime runner.")
     for path in executables:
@@ -49,7 +64,7 @@ def main():
     cache = dict(re.findall(r"^([^#/:\n][^:\n]*):[^=\n]+=(.*)$",
                             (build / "CMakeCache.txt").read_text(encoding="utf-8"), re.MULTILINE))
     if cache.get("SDL_STATIC") != "ON" or cache.get("SDL_SHARED") != "OFF":
-        raise ValueError("SdlSmoke requires SDL_STATIC=ON and SDL_SHARED=OFF.")
+        raise ValueError("The runtime bundle requires SDL_STATIC=ON and SDL_SHARED=OFF.")
     source = cache.get("FETCHCONTENT_SOURCE_DIR_TACTIK_SDL")
     if not source:
         source = Path(cache["FETCHCONTENT_BASE_DIR"]) / "tactik_sdl-src"
@@ -66,6 +81,8 @@ def main():
         staging = Path(temp)
         for file in [*executables, ROOT / "LICENSE", runner]:
             shutil.copyfile(file, staging / file.name)
+        if args.runtime_profile == "SdlGui":
+            shutil.copyfile(ROOT / "tests/fonts/caret-fixture.ttf", staging / "caret-fixture.ttf")
         shutil.copyfile(Path(source) / "LICENSE.txt", staging / "LICENSE-SDL.txt")
         (staging / "BUILD-INFO.txt").write_text("\n".join(info) + "\n", encoding="utf-8")
         manifest = [f"{hashlib.sha256(file.read_bytes()).hexdigest()} *{file.name}\n"
@@ -86,7 +103,8 @@ def main():
                     shutil.copyfileobj(content, target)
             rollback.pop_all()
     print(f"Runtime bundle: {output}\nRuntime archive: {archive}")
-    print(f"Run python test-windows-runtime.py --architecture {args.architecture} on the target.")
+    print(f"Run python test-windows-runtime.py --architecture {args.architecture} "
+          f"--runtime-profile {args.runtime_profile} on the target.")
 
 
 if __name__ == "__main__":

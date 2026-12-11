@@ -12,7 +12,17 @@ import subprocess
 import sys
 import time
 
-TESTS = ("test_sdl.exe", "test_sdl_input.exe")
+SMOKE_TESTS = {"test_sdl.exe": (), "test_sdl_input.exe": ()}
+GUI_TESTS = {
+    **SMOKE_TESTS,
+    "test_font_locator.exe": (),
+    "test_sdl_app_modal.exe": (),
+    "test_sdl_app_file.exe": ("--native",),
+    "sdl_consumer_c.exe": (),
+    "sdl_consumer_cpp.exe": (),
+}
+PROFILES = {"SdlSmoke": SMOKE_TESTS, "SdlGui": GUI_TESTS}
+GUI_FIXTURES = ("caret-fixture.ttf",)
 
 
 def utc():
@@ -20,9 +30,10 @@ def utc():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def verify_files(bundle, arch, report):
+def verify_files(bundle, arch, tests, report):
     """Check all manifest names, hashes and executable machine types before starting any process."""
-    required = (*TESTS, "LICENSE", "test-windows-runtime.py", "BUILD-INFO.txt", "LICENSE-SDL.txt")
+    fixtures = GUI_FIXTURES if tests is GUI_TESTS else ()
+    required = (*tests, *fixtures, "LICENSE", "test-windows-runtime.py", "BUILD-INFO.txt", "LICENSE-SDL.txt")
     entries = {}
     for line in (bundle / "SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines():
         if not line.strip():
@@ -41,7 +52,7 @@ def verify_files(bundle, arch, report):
         report(f"SHA256 {name} {digest}")
         if digest != entries[name.lower()]:
             raise ValueError(f"SHA256 mismatch for {name}")
-    for name in TESTS:
+    for name in tests:
         with (bundle / name).open("rb") as stream:
             header = stream.read(64)
             if len(header) != 64 or header[:2] != b"MZ":
@@ -71,16 +82,17 @@ def run_suite(args, bundle, directory, report):
         raise ValueError("Windows 7 client with Service Pack 1 or later is required.")
     if args.architecture == "x64" and os_arch != "AMD64":
         raise ValueError("The x64 bundle requires x64 Windows.")
-    verify_files(bundle, args.architecture, report)
+    tests = PROFILES[args.runtime_profile]
+    verify_files(bundle, args.architecture, tests, report)
     report((bundle / "BUILD-INFO.txt").read_text(encoding="utf-8-sig").rstrip())
     failures = 0
-    for name in TESTS:
+    for name, arguments in tests.items():
         started = time.monotonic()
         prefix = directory / Path(name).stem
         try:
             with prefix.with_suffix(".stdout.txt").open("wb") as out, \
                     prefix.with_suffix(".stderr.txt").open("wb") as err:
-                result = subprocess.run([bundle / name], cwd=bundle, stdout=out, stderr=err,
+                result = subprocess.run([bundle / name, *arguments], cwd=bundle, stdout=out, stderr=err,
                                         env=dict(os.environ, SDL_VIDEO_DRIVER="windows"),
                                         creationflags=subprocess.CREATE_NO_WINDOW,
                                         timeout=args.timeout_seconds)
@@ -108,10 +120,10 @@ def main():
                         choices=range(1, 601), metavar="1..600")
     parser.add_argument("--require-windows7", "-RequireWindows7", action="store_true")
     parser.add_argument("--list-tests", "-ListTests", action="store_true")
-    parser.add_argument("--runtime-profile", "-RuntimeProfile", choices=("SdlSmoke",), default="SdlSmoke")
+    parser.add_argument("--runtime-profile", "-RuntimeProfile", choices=PROFILES, default="SdlSmoke")
     args = parser.parse_args()
     if args.list_tests:
-        print(*TESTS, sep="\n")
+        print(*PROFILES[args.runtime_profile], sep="\n")
         return 0
     bundle = args.bundle_directory.resolve()
     if not bundle.is_dir():
