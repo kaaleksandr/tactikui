@@ -1060,6 +1060,11 @@ target_link_libraries(test_demo_settings PRIVATE tactik_demo_settings)
 set_tests_properties(demo_settings PROPERTIES
     ENVIRONMENT "TACTIK_DEMO_SETTINGS_PATH=demo-settings-test.bin;TACTIK_DEMO_DISABLE_SETTINGS=1")
 if(TACTIK_BUILD_SDL_APP_TEXT)
+    # Opt-in performance measurements use an actual desktop surface and no pass/fail timing limit.
+    add_executable(benchmark_ui EXCLUDE_FROM_ALL benchmark_ui.c)
+    target_compile_definitions(benchmark_ui PRIVATE TACTIK_SDL_APP_TEXT=1)
+    target_link_libraries(benchmark_ui PRIVATE tactik::sdl_app)
+    tactik_compile_options(benchmark_ui)
     # The form is launched by an external UIA/AT-SPI client in its own interactive session.
     add_executable(accessibility_form accessibility_form.c)
     target_link_libraries(accessibility_form PRIVATE tactik::sdl_app)

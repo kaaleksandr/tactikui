@@ -91,6 +91,29 @@ and set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path. Use `sprites_classic
 CTest runs all three sprite modes in both galleries.
 [Sprite theming guide](integration.md#sprite-themes)
 
+## Measure widget performance
+
+Build the opt-in `benchmark_ui` target and run each workload from a desktop session. On
+Windows x86, use the same Visual Studio developer environment as the SDK build.
+
+```console
+cmake --build build/sdl --target benchmark_ui
+build/sdl/tests/portability/benchmark_ui list
+build/sdl/tests/portability/benchmark_ui editor
+build/sdl/tests/portability/benchmark_ui sprite-full
+build/sdl/tests/portability/benchmark_ui sprite-partial
+```
+
+On Windows, substitute `build/x86` or `build/x64` and add `.exe` to the executable name.
+Each invocation creates an 800 × 600 DIP window. `list` scrolls a virtual table of one
+million rows. `editor` replaces a character in the middle of a 50,000-line document. The
+sprite workloads paint the same Classic-styled grid with either the full window or one
+button invalidated. The CSV includes the physical window size, median and 95th-percentile
+update-and-present durations in milliseconds, and peak process resident memory in KiB.
+For comparisons, keep the build configuration, backend, system font and display scale fixed.
+
+[Classic sprite gallery preview](media/classic-sprites.png)
+
 ## Interpreting results
 
 Headless core tests run without a display or the GUI dependencies. GUI smoke tests cover construction, input, rendering and shutdown. Test native dialogs, clipboard and focus in a desktop session. Exercise screen readers, mixed-DPI displays and real input methods on target systems before claiming support for those configurations. The Windows and Linux workflows also test installation into a separate prefix and build independent consumers. [Windows CI](../.github/workflows/windows.yml) · [Linux CI](../.github/workflows/linux.yml)
