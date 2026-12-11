@@ -1,6 +1,8 @@
 # Release and compatibility
 
-The release tag `vMAJOR.MINOR.PATCH` sets the version of the SDK archives, the installed CMake package and the public `<tactik/version.h>` header. Each component is a decimal number with no leading zeros. CMake's `SameMinorVersion` check accepts an installed version in the requested major and minor series when its version is at least the requested one. This check compares versions. The project currently makes no separate cross-release ABI stability guarantee. Treat an SDK upgrade as a rebuild of the application and its C++ wrapper, and rerun the application's integration tests.
+The release tag `vMAJOR.MINOR.PATCH` sets the version of the SDK archives, the installed CMake package and the public `<tactik/version.h>` header. Each component is a decimal number with no leading zeros. CMake's `SameMinorVersion` check accepts an installed version in the requested major and minor series when its version is at least the requested one. Treat every SDK upgrade as a rebuild of the application and its C++ wrapper, and rerun the application's integration tests.
+
+Use a patch release for corrections that preserve the public API and ABI. Use a minor release for additive APIs. During the `0.x` series, also advance the minor version for incompatible changes to an installed header, exported target, function signature or public structure layout. Starting with `1.0`, reserve incompatible changes for a major release. Record a rebuild or source migration in the release notes whenever an existing consumer needs one.
 
 The public interface lives in the installed `include/tactik` headers. The C++ facade is header-only and calls the C ABI. On Windows, match architecture, build configuration and CRT with the library. Source-tree internals, including backend headers used by some demos, can change independently of the public interface. [SDK targets](sdk.md) · [Architecture](../ARCHITECTURE.md)
 
