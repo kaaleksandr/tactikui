@@ -69,7 +69,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
-                  fetch-depth: ${{ inputs.release && 1 || 0 }}
+                  fetch-depth: 0
 
             - name: Build pinned text stack, SDL, tests and relocated consumers
               run: |
@@ -88,6 +88,15 @@ jobs:
             - name: Prepare release SDK
               if: inputs.release
               run: python tools/prepare-release.py "build/ci/sdl-$CI_ARCHITECTURE" --tag "$GITHUB_REF_NAME"
+
+            - name: Verify the patch SDK ABI
+              if: inputs.release && !endsWith(github.ref_name, '.0')
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  python tools/check-sdk-abi.py --release "$GITHUB_REF_NAME" \
+                      --platform "windows-$CI_ARCHITECTURE" \
+                      "build/release/tactikui-${GITHUB_REF_NAME#v}-windows-$CI_ARCHITECTURE.zip"
 
             - name: Upload release SDK
               if: inputs.release

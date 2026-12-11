@@ -10,6 +10,14 @@ For a release candidate, record the exact revision and package version in the ch
 
 From the checkout, run `python tools/check-doc-links.py .` for the source guides and `python tools/check-doc-links.py <prefix>/share/doc/TactikUI` for the installed guides. Substitute the actual prefix and documentation directory.
 
+For patch tags, the Windows x86 and x64 jobs and the Linux x86-64 packaging job compare
+their SDK archives with the preceding release in the same major and minor series.
+Publication requires the same public C declarations and defined symbols, C record sizes,
+alignments and field offsets, and imported Tactik UI CMake target names and types.
+To compare two local prefixes or archives on Windows, run for example
+`python tools/check-sdk-abi.py new-sdk --baseline previous-sdk --platform windows-x86`.
+On Linux, use `--platform linux-x86_64` with Clang and GNU nm installed.
+
 ## Publish a tagged SDK
 
 Commit the release changes and changelog, then tag that commit. For example, to release
