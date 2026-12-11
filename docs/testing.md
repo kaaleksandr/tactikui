@@ -11,10 +11,15 @@ python tools/build-windows.py --architecture x86 --build-directory build/sdl-x86
 python tools/build-windows.py --architecture x64 --build-directory build/sdl-x64
 ```
 
-Run the inter-window drag test from the interactive desktop so SDL can acquire keyboard focus
-and Win32 mouse capture. The `sdl_app_data_drag_interwindow` test exercises native hit testing
-between real windows in addition to the portable routing cases. Run the same test by name from
-CTest when investigating focus or capture failures.
+Run `sdl_app_data_drag_interwindow` from an unlocked, interactive Windows desktop so SDL can
+acquire keyboard focus and Win32 mouse capture. This test exercises native hit testing between
+real windows in addition to the portable routing cases. If a sandboxed or unattended run
+reports `SDL_CaptureMouse(true): No window has focus`, repeat the test from the interactive
+session to distinguish desktop access from a drag regression.
+
+```console
+ctest --test-dir build/sdl-x86 --output-on-failure -R "^sdl_app_data_drag_interwindow$" --repeat until-fail:5
+```
 
 For system accessibility, install the Python COM bindings and run the external UI Automation client against the form and the UTF-8 example from the same build.
 
