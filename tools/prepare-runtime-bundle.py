@@ -72,8 +72,13 @@ def main():
             "Build configuration: " + cache.get("CMAKE_BUILD_TYPE", "not recorded"),
             f"Runtime profile: {args.runtime_profile}",
             "Prepared UTC: " + datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")]
-    for key in ("CMAKE_C_COMPILER", "CMAKE_C_COMPILER_TARGET", "CMAKE_MSVC_RUNTIME_LIBRARY",
-                "TACTIK_SDL_ARCHIVE", "SDL_REVISION"):
+    if (ROOT / ".git").exists() and shutil.which("git"):
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        changes = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"],
+                                          cwd=ROOT, text=True)
+        info.append(f"Packaging checkout: {revision}" + (" (tracked files modified)" if changes else ""))
+    for key in ("CMAKE_PROJECT_VERSION", "CMAKE_C_COMPILER", "CMAKE_C_COMPILER_TARGET",
+                "CMAKE_MSVC_RUNTIME_LIBRARY", "TACTIK_SDL_ARCHIVE", "SDL_REVISION"):
         if key in cache:
             info.append(f"{key}: {cache[key]}")
     output.parent.mkdir(parents=True, exist_ok=True)

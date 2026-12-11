@@ -1063,6 +1063,9 @@ if(TACTIK_BUILD_SDL_APP_TEXT)
     # Opt-in performance measurements use an actual desktop surface and no pass/fail timing limit.
     add_executable(benchmark_ui EXCLUDE_FROM_ALL benchmark_ui.c)
     target_compile_definitions(benchmark_ui PRIVATE TACTIK_SDL_APP_TEXT=1)
+    if(TARGET tactik_accesskit)
+        target_compile_definitions(benchmark_ui PRIVATE TACTIK_ACCESSIBILITY=1)
+    endif()
     target_link_libraries(benchmark_ui PRIVATE tactik::sdl_app)
     tactik_compile_options(benchmark_ui)
     # The form is launched by an external UIA/AT-SPI client in its own interactive session.

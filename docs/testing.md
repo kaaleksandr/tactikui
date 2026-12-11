@@ -30,6 +30,17 @@ python tools/prepare-runtime-bundle.py --architecture x86 --build-directory buil
 python build/runtime-x86/test-windows-runtime.py --architecture x86 --bundle-directory build/runtime-x86
 ```
 
+For a Windows 7 release check, install the candidate SDK and build `tests/sdl_consumer` against it
+with `TACTIK_CONSUMER_COMPONENT=ui` and the matching x86 Release toolchain. Pass its CMake build
+directory to `--consumer-build-directory` and select `--runtime-profile SdlGui` when preparing the
+bundle. Build and package from the same clean candidate checkout. The report includes the packaging
+revision. Run the same profile on Windows 7 SP1 with `--require-windows7`. It exercises the
+clipboard, font discovery, native file selection, modal windows and the installed C and C++ SDK.
+Run the external UI Automation and [TSF IME](ime-acceptance.md#windows-with-tsf) checks on that
+desktop as well. Attach the reports to the candidate revision. [SDK setup](sdk.md)
+
+![Dialog controls in the C gallery](media/dialogs-light.png)
+
 ## Linux
 
 The GUI runners start disposable display servers. On X11 they use Xvfb, xauth, xprop and Openbox. The Wayland runner also starts Weston and uses the separately built libdecor runtime. The workflow provides the package list and sanitizer configurations. [Linux CI](../.github/workflows/linux.yml) · [Wayland runtime](../third_party/libdecor/README.md)
@@ -111,6 +122,12 @@ sprite workloads paint the same Classic-styled grid with either the full window 
 button invalidated. The CSV includes the physical window size, median and 95th-percentile
 update-and-present durations in milliseconds, and peak process resident memory in KiB.
 For comparisons, keep the build configuration, backend, system font and display scale fixed.
+
+Run `benchmark_ui editor-accessible` with Windows UI Automation or AT-SPI enabled. The program
+waits up to 30 seconds for a client to inspect **Tactik UI benchmark**. Keep the client connected
+for all samples. This workload includes the accessibility snapshot and event publication in each
+measured update. Save separate CSV results for Windows x86, X11 and Wayland and compare them to the
+`editor` workload on the same host and scale.
 
 [Classic sprite gallery preview](media/classic-sprites.png)
 

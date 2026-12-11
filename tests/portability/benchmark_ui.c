@@ -1,6 +1,9 @@
 /** @file benchmark_ui.c @brief Repeatable SDL widget latency and process memory measurements. */
 #define SDL_MAIN_HANDLED
 #include "../../src/platform/tkui_sdl_app_internal.h"
+#ifdef TACTIK_ACCESSIBILITY
+#include "../../src/platform/tkui_sdl_accessibility.h"
+#endif
 #include <tactik/tkui_code_editor.h>
 #include <tactik/tkui_utf8.h>
 #include <SDL3/SDL.h>
@@ -29,7 +32,8 @@ typedef enum benchmark_kind
     BENCH_LIST,
     BENCH_EDITOR,
     BENCH_SPRITE_FULL,
-    BENCH_SPRITE_PARTIAL
+    BENCH_SPRITE_PARTIAL,
+    BENCH_EDITOR_ACCESSIBLE
 } benchmark_kind;
 
 /**
@@ -108,7 +112,7 @@ static tkui_widget *prepare_scene(tkui_window *window, benchmark_kind kind, char
             return NULL;
         }
     }
-    else if (kind == BENCH_EDITOR)
+    else if (kind == BENCH_EDITOR || kind == BENCH_EDITOR_ACCESSIBLE)
     {
         const char line[] = "int result = first_value + second_value; /* sample line */\n";
         const size_t line_bytes = sizeof(line) - 1;
@@ -173,7 +177,7 @@ static int run_iteration(tkui_window *window,
             return 0;
         }
     }
-    else if (kind == BENCH_EDITOR)
+    else if (kind == BENCH_EDITOR || kind == BENCH_EDITOR_ACCESSIBLE)
     {
         const tkui_code_document *document = tkui_code_editor_document(control);
         size_t first = tkui_code_document_line_start(document, DOCUMENT_LINES / 2);
@@ -193,10 +197,20 @@ static int run_iteration(tkui_window *window,
             return 0;
         }
     }
-    return tkui_sdl_canvas_render(window->canvas,
-                                  window->state.app->state.effective_theme.background,
-                                  tkui_sdl_app_text_draw,
-                                  window) == TKUI_SDL_OK;
+    if (tkui_sdl_canvas_render(window->canvas,
+                               window->state.app->state.effective_theme.background,
+                               tkui_sdl_app_text_draw,
+                               window) != TKUI_SDL_OK)
+    {
+        return 0;
+    }
+#ifdef TACTIK_ACCESSIBILITY
+    if (kind == BENCH_EDITOR_ACCESSIBLE)
+    {
+        return tkui_accessibility_update(window);
+    }
+#endif
+    return 1;
 }
 
 /**
@@ -230,6 +244,34 @@ static size_t peak_memory_kib(void)
 }
 
 /**
+ * @brief Waits for an external UIA or AT-SPI client to activate the editor's provider.
+ * @param window Borrowed visible benchmark window, not NULL, owned by the UI thread.
+ * @return Nonzero if an active platform adapter requested a snapshot within 30 seconds.
+ */
+static int wait_for_accessibility(tkui_window *window)
+{
+#ifdef TACTIK_ACCESSIBILITY
+    uint64_t deadline = SDL_GetTicks() + 30000;
+    fputs("Waiting for a UI Automation or AT-SPI client to inspect Tactik UI benchmark.\n", stderr);
+    do
+    {
+        SDL_PumpEvents();
+        if (tkui_accessibility_update(window))
+        {
+            return 1;
+        }
+        SDL_Delay(20);
+    }
+    while (SDL_GetTicks() < deadline);
+    fputs("No accessibility client activated the benchmark window.\n", stderr);
+#else
+    (void)window;
+    fputs("The accessibility benchmark requires a build with AccessKit.\n", stderr);
+#endif
+    return 0;
+}
+
+/**
  * @brief Runs a warmed widget benchmark and reports latency and process memory as CSV.
  * @param argc Number of command-line arguments.
  * @param argv Borrowed argument strings. The first argument selects the workload.
@@ -237,7 +279,9 @@ static size_t peak_memory_kib(void)
  */
 int main(int argc, char **argv)
 {
-    const char *names[] = { "list", "editor", "sprite-full", "sprite-partial" };
+    const char *names[] = {
+        "list", "editor", "sprite-full", "sprite-partial", "editor-accessible"
+    };
     int kind = 0;
     while (argc == 2 && kind < (int)(sizeof(names) / sizeof(*names)) &&
            strcmp(argv[1], names[kind]))
@@ -246,7 +290,8 @@ int main(int argc, char **argv)
     }
     if (argc != 2 || kind == (int)(sizeof(names) / sizeof(*names)))
     {
-        fputs("Usage: benchmark_ui list|editor|sprite-full|sprite-partial\n", stderr);
+        fputs("Usage: benchmark_ui list|editor|sprite-full|sprite-partial|editor-accessible\n",
+              stderr);
         return 2;
     }
 
@@ -265,8 +310,8 @@ int main(int argc, char **argv)
             tkui_window_show(window);
             SDL_PumpEvents();
             const double milliseconds = 1000.0 / (double)SDL_GetPerformanceFrequency();
-            result = 0;
-            for (int index = 0; index < WARMUP_COUNT + SAMPLE_COUNT; ++index)
+            result = kind == BENCH_EDITOR_ACCESSIBLE && !wait_for_accessibility(window);
+            for (int index = 0; !result && index < WARMUP_COUNT + SAMPLE_COUNT; ++index)
             {
                 Uint64 start = SDL_GetPerformanceCounter();
                 if (!run_iteration(window, control, (benchmark_kind)kind, index))
