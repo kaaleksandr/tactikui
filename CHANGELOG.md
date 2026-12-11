@@ -26,7 +26,12 @@ UI Automation and AT-SPI checks passed. The Windows x86 runtime bundle passed on
 The Debian Wayland run also checked real Pinyin after a change to 125% scale and both galleries
 at 200%.
 
-Windows 7 SP1 x86 runtime acceptance and Windows Pinyin on mixed-DPI displays remain pending.
+On Windows 7 SP1 x86 in QEMU, the SDK built from revision
+`9944809476886b55111db11dd31ad9cb85196582d8d21b0ef7aaa483c201df10` passed the SDL window,
+input, font, and modal checks and ran both installed SDK consumers. A PowerShell UI Automation
+client read and changed the UTF-8 demo's edit value and confirmed keyboard focus. The native
+file-dialog test crashed twice in `explorerframe.dll` with exception `0xc0000005`. Complete
+Windows 7 runtime acceptance and Windows Pinyin on mixed-DPI displays remain pending.
 [Platform test procedures](docs/testing.md) · [IME acceptance](docs/ime-acceptance.md)
 
 ## 0.2 SDK baseline
