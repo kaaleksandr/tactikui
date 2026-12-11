@@ -83,7 +83,7 @@ static void ime_event(tkui_event_utf8 *event, void *context)
 }
 
 /**
- * @brief Creates a scene via the public API, preserving the default IME settings of the library.
+ * @brief Builds the acceptance scene with the default IME settings and requests Windows focus.
  * @param app Borrowed live application, not NULL; owns created objects.
  * @return Window either NULL on failure; partial scene is released along with the app.
  */
@@ -130,6 +130,9 @@ static tkui_window *ime_create(tkui_app *app)
         return NULL;
     }
     tkui_window_show(window);
+#ifdef _WIN32
+    tkui_window_raise(window);
+#endif
     tkui_window_update_layout(window);
     tkui_focus(ime_field);
     if (ime_editor)

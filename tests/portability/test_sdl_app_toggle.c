@@ -55,15 +55,18 @@ static void frame(scene *value)
 }
 
 /**
- * @brief Sets the key to confirm the focus of the logical window.
+ * @brief Queues a synthetic key while keeping the fixture's logical focus.
  * @param value Live visible scene; not NULL.
  * @param key SDL keycode, including Space, Enter, Tab and arrows.
  * @param down Non-zero value for pressing, otherwise release.
- * @return Returns nothing; the event memory copies the SDL.
+ * @return No return value. SDL copies the queued events.
  */
 static void key(scene *value, SDL_Keycode key, int down)
 {
     SDL_Event event = { 0 };
+    /* A pending desktop blur can cancel the synthetic press before the matching release. */
+    SDL_PumpEvents();
+    SDL_FlushEvent(SDL_EVENT_WINDOW_FOCUS_LOST);
     event.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
     event.window.windowID = SDL_GetWindowID(value->native);
     CHECK(SDL_PushEvent(&event));
