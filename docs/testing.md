@@ -118,6 +118,15 @@ and set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path. Use `sprites_classic
 CTest runs all three sprite modes in both galleries.
 [Sprite theming guide](integration.md#sprite-themes)
 
+Run the C and C++ gallery smoke tests at 200% in a nested Wayland session with the same
+libdecor runtime as the other Wayland GUI tests.
+
+```sh
+dbus-run-session -- python3 tools/test-linux-gui.py --driver wayland --scale 2 \
+    --library-directory build/wayland-deps/runtime-prefix/lib \
+    build/sdl -R '^sdl_main_demo_(c|cpp)_smoke$'
+```
+
 ## Measure widget performance
 
 Build the opt-in `benchmark_ui` target and run each workload from a desktop session. On

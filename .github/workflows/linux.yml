@@ -221,6 +221,13 @@ jobs:
                       --executable build/linux-integration/tactik_ime_acceptance \
                       --output build/ci-ime/wayland-editor-fractional
 
+            - name: Test both galleries at 200 percent on Wayland
+              if: matrix.driver == 'wayland'
+              run: |
+                  dbus-run-session -- python3 tools/test-linux-gui.py --driver wayland --scale 2 \
+                      --library-directory build/wayland-deps/runtime-prefix/lib \
+                      build/linux-integration -R '^sdl_main_demo_(c|cpp)_smoke$'
+
             # Both sessions use the pinned SDL release. Wayland presents CPU frames through shared memory.
             - name: Test real Pinyin with ASan UBSan and LSan
               run: |

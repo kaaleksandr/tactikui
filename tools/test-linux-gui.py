@@ -2,6 +2,7 @@
 """@file test-linux-gui.py
 @brief Run GUI tests on an isolated X11 or Wayland display."""
 import argparse
+from functools import partial
 import os
 from pathlib import Path
 import shutil
@@ -31,11 +32,12 @@ def wait_for_wayland(process, address):
     raise RuntimeError("Weston did not accept clients within 15 seconds")
 
 
-def run_wayland(command, environment, build_directory):
+def run_wayland(command, environment, build_directory, scale=1):
     """@brief Run CTest under a nested Weston compositor with a virtual input seat.
     @param command Nonempty list of CTest command arguments.
     @param environment Private environment for the compositor and test processes.
     @param build_directory Existing CMake build directory used to store weston.log.
+    @param scale Positive integer output scale, where 1 is 100 percent.
     @return CTest exit code. Raises an exception if the compositor fails to start.
     """
     with tempfile.TemporaryDirectory(prefix="tactik-wayland-") as runtime:
@@ -56,6 +58,7 @@ def run_wayland(command, environment, build_directory):
                     "--renderer=pixman",
                     "--width=1600",
                     "--height=1200",
+                    f"--scale={scale}",
                     "--socket=tactik-ci",
                     "--idle-time=0",
                     "--no-config",
@@ -140,12 +143,15 @@ def main():
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--driver", required=True, choices=("x11", "wayland"))
+    parser.add_argument("--scale", type=int, default=1, help="Integer Weston output scale")
     parser.add_argument("--x11-session", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--library-directory", type=Path,
                         help="Private library directory for the test applications only")
     parser.add_argument("build_directory", type=Path)
     parser.add_argument("ctest_arguments", nargs=argparse.REMAINDER)
     arguments = parser.parse_args()
+    if arguments.scale < 1 or (arguments.driver != "wayland" and arguments.scale != 1):
+        parser.error("--scale requires a positive integer and the Wayland driver")
     build_directory = arguments.build_directory.resolve()
     library_arguments = []
     if arguments.library_directory is not None:
@@ -182,7 +188,9 @@ def main():
         command = ["env", "LD_LIBRARY_PATH=" + library_path] + command
     try:
         if arguments.x11_session:
-            return run_x11_session(command, environment, build_directory)
+            return run_x11_session(
+                command, environment, build_directory, partial(run_wayland, scale=arguments.scale)
+            )
         # xvfb-run reserves the display and closes Xvfb using its own Xauthority cookie.
         environment.pop("WAYLAND_DISPLAY", None)
         environment.pop("WAYLAND_SOCKET", None)
@@ -197,6 +205,8 @@ def main():
                 str(Path(__file__).resolve()),
                 "--driver",
                 arguments.driver,
+                "--scale",
+                str(arguments.scale),
                 "--x11-session",
             ] + library_arguments + [str(build_directory)] + arguments.ctest_arguments,
             env=environment,
