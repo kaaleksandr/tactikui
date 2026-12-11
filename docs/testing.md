@@ -11,6 +11,11 @@ python tools/build-windows.py --architecture x86 --build-directory build/sdl-x86
 python tools/build-windows.py --architecture x64 --build-directory build/sdl-x64
 ```
 
+Run the inter-window drag test from the interactive desktop so SDL can acquire keyboard focus
+and Win32 mouse capture. The `sdl_app_data_drag_interwindow` test exercises native hit testing
+between real windows in addition to the portable routing cases. Run the same test by name from
+CTest when investigating focus or capture failures.
+
 For system accessibility, install the Python COM bindings and run the external UI Automation client against the form and the UTF-8 example from the same build.
 
 ```console
@@ -83,6 +88,7 @@ user settings for repeatability. [Gallery](components.md)
 To capture the **Sprite theme** tab, run either gallery with `TACTIK_DEMO_SMOKE=sprites`
 and set `TACTIK_SDL_SMOKE_CAPTURE` to an absolute BMP path. Use `sprites_classic` or
 `sprites_classic_dark` as the smoke mode to capture the Classic skin in light or dark mode.
+CTest runs all three sprite modes in both galleries.
 [Sprite theming guide](integration.md#sprite-themes)
 
 ## Interpreting results

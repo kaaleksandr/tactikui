@@ -168,13 +168,13 @@ if(TACTIK_BUILD_SDL_APP_TEXT)
             add_test(NAME ${code_test} COMMAND ${target})
             set(custom_code_test "sdl_main_demo_${language}_code_custom")
             add_test(NAME ${custom_code_test} COMMAND ${target})
-            set(classic_test "sdl_main_demo_${language}_sprites_classic")
-            add_test(NAME ${classic_test} COMMAND ${target})
-            if(language STREQUAL "c")
-                set(classic_mode sprites_classic)
-            else()
-                set(classic_mode sprites_classic_dark)
-            endif()
+            foreach(sprite_mode IN ITEMS sprites sprites_classic sprites_classic_dark)
+                set(sprite_test "sdl_main_demo_${language}_${sprite_mode}")
+                add_test(NAME ${sprite_test} COMMAND ${target})
+                set_tests_properties(${sprite_test} PROPERTIES LABELS gui TIMEOUT 120 RUN_SERIAL TRUE
+                    ENVIRONMENT
+                        "TACTIK_DEMO_DISABLE_SETTINGS=1;TACTIK_DEMO_SMOKE=${sprite_mode};TACTIK_SDL_FONT=${main_demo_font}")
+            endforeach()
             # The full scene and model checks take about 50 seconds on x86; leave a bit for CI.
             set_tests_properties(${test_name} PROPERTIES LABELS gui TIMEOUT 120 RUN_SERIAL TRUE
                 ENVIRONMENT
@@ -187,9 +187,6 @@ if(TACTIK_BUILD_SDL_APP_TEXT)
             set_tests_properties(${custom_code_test} PROPERTIES LABELS gui TIMEOUT 120 RUN_SERIAL TRUE
                 ENVIRONMENT
                     "TACTIK_DEMO_DISABLE_SETTINGS=1;TACTIK_DEMO_SMOKE=code_custom;TACTIK_SDL_FONT=${main_demo_font}")
-            set_tests_properties(${classic_test} PROPERTIES LABELS gui TIMEOUT 120 RUN_SERIAL TRUE
-                ENVIRONMENT
-                    "TACTIK_DEMO_DISABLE_SETTINGS=1;TACTIK_DEMO_SMOKE=${classic_mode};TACTIK_SDL_FONT=${main_demo_font}")
         endif()
     endforeach()
 
