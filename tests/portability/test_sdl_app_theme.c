@@ -163,6 +163,185 @@ static tkui_color sprite_pixel(tkui_window *window)
     return surface ? sprite_surface_pixel(surface, surface->w / 2, surface->h / 2) : UINT32_MAX;
 }
 
+enum
+{
+    CAPTION_TEST_WIDTH = 240,
+    CAPTION_TEST_HEIGHT = 96
+};
+
+/** @brief Storage for the background, presented caption and normalized glyph coverage. */
+typedef struct caption_pixels
+{
+    tkui_color base[CAPTION_TEST_WIDTH * CAPTION_TEST_HEIGHT];
+    tkui_color paint[CAPTION_TEST_WIDTH * CAPTION_TEST_HEIGHT];
+    unsigned char mask[CAPTION_TEST_WIDTH * CAPTION_TEST_HEIGHT];
+    int width, height, first, last;
+} caption_pixels;
+
+/**
+ * @brief Captures the same button region before and after setting its caption.
+ * @param window Borrowed visible fixture window, not NULL.
+ * @param button Borrowed button with fixed layout dimensions, not NULL.
+ * @param pixels Writable pixel and mask buffer, not NULL.
+ * @return Nonzero if the measured caption has visible glyphs and matches a partial repaint.
+ */
+static int capture_caption(tkui_window *window, tkui_widget *button, caption_pixels *pixels)
+{
+    SDL_Surface *surface;
+    tkui_core_rect box;
+    tkui_core_rect dirty;
+    if (tkui_set_text(button, L"") != TKUI_OK || !(surface = sprite_surface(window)))
+    {
+        return 0;
+    }
+    box = button->state.layout_bounds;
+    pixels->width = box.right - box.left;
+    pixels->height = box.bottom - box.top;
+    if (pixels->width <= 0 || pixels->width > CAPTION_TEST_WIDTH || pixels->height <= 0 ||
+        pixels->height > CAPTION_TEST_HEIGHT || box.left < 0 || box.top < 0 ||
+        box.right > surface->w || box.bottom > surface->h)
+    {
+        return 0;
+    }
+    for (int y = 0; y < pixels->height; ++y)
+    {
+        for (int x = 0; x < pixels->width; ++x)
+        {
+            pixels->base[y * pixels->width + x] =
+                sprite_surface_pixel(surface, box.left + x, box.top + y);
+        }
+    }
+    if (tkui_set_text(button, L"ÅgjyQ") != TKUI_OK || !(surface = sprite_surface(window)))
+    {
+        return 0;
+    }
+    pixels->first = pixels->height;
+    pixels->last = 0;
+    for (int y = 0; y < pixels->height; ++y)
+    {
+        for (int x = 0; x < pixels->width; ++x)
+        {
+            int position = y * pixels->width + x;
+            tkui_color color = sprite_surface_pixel(surface, box.left + x, box.top + y);
+            pixels->paint[position] = color;
+            pixels->mask[position] = color != pixels->base[position];
+            if (pixels->mask[position])
+            {
+                if (y < pixels->first)
+                {
+                    pixels->first = y;
+                }
+                pixels->last = y + 1;
+            }
+        }
+    }
+    if (pixels->first >= pixels->last)
+    {
+        return 0;
+    }
+    dirty = (tkui_core_rect){ box.left + pixels->width / 3,
+                             box.top + pixels->first,
+                             box.right - pixels->width / 3,
+                             box.top + pixels->last };
+    if (tkui_sdl_canvas_invalidate(window->canvas, &dirty) != TKUI_SDL_OK ||
+        !(surface = sprite_surface(window)))
+    {
+        return 0;
+    }
+    for (int y = 0; y < pixels->height; ++y)
+    {
+        for (int x = 0; x < pixels->width; ++x)
+        {
+            if (pixels->paint[y * pixels->width + x] !=
+                sprite_surface_pixel(surface, box.left + x, box.top + y))
+            {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+/**
+ * @brief Compares the actual compact caption pixels against the same text in a tall button.
+ * @param window Borrowed visible fixture window, not NULL.
+ * @param button Borrowed fixture button, not NULL.
+ * @param height Compact height in DIPs, large enough to hold one line at the chosen font size.
+ * @return No return value. Records glyph clipping, alignment and partial repaint failures.
+ */
+static void check_caption_pair(tkui_window *window, tkui_widget *button, int height)
+{
+    static caption_pixels compact, tall;
+    tkui_layout layout = tkui_layout_default();
+    layout.width = 160;
+    layout.height = height;
+    int compact_ok = tkui_set_layout(button, &layout) == TKUI_OK &&
+                     capture_caption(window, button, &compact);
+    layout.height = 68;
+    int tall_ok = tkui_set_layout(button, &layout) == TKUI_OK && capture_caption(window, button, &tall);
+    CHECK(compact_ok && tall_ok);
+    if (compact_ok && tall_ok)
+    {
+        int rows = tall.last - tall.first;
+        CHECK(compact.width == tall.width && compact.last - compact.first == rows);
+        if (compact.width == tall.width && compact.last - compact.first == rows)
+        {
+            CHECK(!memcmp(compact.mask + compact.first * compact.width,
+                          tall.mask + tall.first * tall.width,
+                          (size_t)rows * compact.width));
+        }
+        /* Odd heights and raster rounding may move the painted glyphs by one physical pixel. */
+        CHECK(SDL_abs(compact.first + compact.last - compact.height -
+                      (tall.first + tall.last - tall.height)) <= 2);
+    }
+}
+
+/**
+ * @brief Exercises the shared button painting used by the C and C++ galleries.
+ * @param app Borrowed fixture application on the UI thread, not NULL.
+ * @return No return value. Creates and destroys a window and reports rendering failures.
+ */
+static void preset_caption_pixels(tkui_app *app)
+{
+    tkui_window *window = tkui_window_create(app, L"Theme caption pixels", 250, 150);
+    tkui_widget *button = tkui_button(tkui_window_root(window), L"Caption");
+    CHECK(window && button);
+    if (!window || !button)
+    {
+        return;
+    }
+    tkui_window_show(window);
+    int high_contrast = app->state.high_contrast;
+    for (int mode = TKUI_THEME_MODE_LIGHT; mode <= TKUI_THEME_MODE_DARK; ++mode)
+    {
+        for (int preset = TKUI_THEME_GOLD; preset < TKUI_THEME_PRESET_COUNT; ++preset)
+        {
+            CHECK(tkui_app_set_preset(app, preset, mode) == TKUI_OK);
+            app->state.high_contrast = 0;
+            window->size.display_scale = mode == TKUI_THEME_MODE_LIGHT ? 1.0f : 1.25f;
+            check_caption_pair(window, button, 26);
+        }
+    }
+    tkui_style style = { 0 };
+    style.override_mask = TKUI_STYLE_BACKGROUND | TKUI_STYLE_TEXT | TKUI_STYLE_PADDING |
+                          TKUI_STYLE_FONT_SIZE | TKUI_STYLE_FONT_ITALIC;
+    style.background = 0x18202cu;
+    style.text = 0xf0f0f0u;
+    style.padding = 8;
+    style.font_size = 22;
+    style.font_italic = 1;
+    CHECK(tkui_set_style(button, &style) == TKUI_OK);
+    check_caption_pair(window, button, 36);
+    tkui_set_enabled(button, 0);
+    check_caption_pair(window, button, 36);
+    tkui_set_enabled(button, 1);
+    tkui_theme_high_contrast(&app->state.effective_theme);
+    app->state.high_contrast = 1;
+    check_caption_pair(window, button, 36);
+    app->state.high_contrast = high_contrast;
+    tkui_window_destroy(window);
+}
+
 /**
  * @brief Checks compact primary caption contrast on a bright sprite through a one-pixel repaint.
  * @param window Borrowed visible fixture window; not NULL.
@@ -470,6 +649,7 @@ int main(void)
 #ifdef TACTIK_SDL_APP_TEXT
         sprite_themes(app);
         builtin_sprite_themes(app);
+        preset_caption_pixels(app);
 #else
         {
             const tkui_sprite_theme sprites = { 0 };
